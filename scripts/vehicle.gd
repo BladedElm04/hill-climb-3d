@@ -22,6 +22,10 @@ var wheel_spin := [0.0, 0.0, 0.0, 0.0]
 var last_ground_normal := Vector3.UP
 var grounded_wheels := 0
 var slip_amount := 0.0
+var was_grounded: bool = false
+var engine_rpm: float = 900.0
+var turbo_charge: float = 0.0
+var turbo_active: bool = false
 
 
 func _ready() -> void:
@@ -46,6 +50,18 @@ func _physics_process(delta: float) -> void:
 	var drive := throttle - brake
 	grounded_wheels = _apply_suspension(delta)
 	var grounded := grounded_wheels > 0
+	# A short rebound impulse on touchdown adds a readable arcade bounce.
+	if grounded and not was_grounded and linear_velocity.dot(last_ground_normal) < -2.0:
+		var landing_speed: float = -linear_velocity.dot(last_ground_normal)
+		var rebound_strength: float = clampf(landing_speed * 0.28, 0.0, 5.5)
+		apply_central_impulse(last_ground_normal * rebound_strength * mass)
+	was_grounded = grounded
+	engine_rpm = clampf(900.0 + absf(linear_velocity.x) * 310.0 + absf(drive) * 2200.0 + slip_amount * 1800.0, 900.0, 8500.0)
+	if throttle > 0.65 and turbo_charge < 100.0:
+		turbo_charge = minf(100.0, turbo_charge + delta * (10.0 + absf(linear_velocity.x) * 0.8))
+	turbo_active = throttle > 0.65 and turbo_charge >= 99.0
+	if turbo_active:
+		turbo_charge = maxf(0.0, turbo_charge - delta * 38.0)
 	var upright_amount := global_basis.y.dot(Vector3.UP)
 	var upright := upright_amount > 0.1
 
@@ -57,11 +73,12 @@ func _physics_process(delta: float) -> void:
 		var ground_normal := last_ground_normal.normalized()
 		var forward := global_basis.x.slide(ground_normal).normalized()
 		if forward.length_squared() > 0.01:
-			var engine_force := (18.0 + engine_level * 2.8) * drive
+			var turbo_multiplier: float = 1.0 if not turbo_active else 1.65
+			var engine_force: float = (18.0 + engine_level * 2.8) * drive * turbo_multiplier
 			var normal_load := mass * 9.8 * float(grounded_wheels) / 4.0
-			var grip := 0.72 + tire_level * 0.13
-			var max_traction := normal_load * grip
-			var actual_force := clampf(engine_force, -max_traction, max_traction)
+			var grip: float = 0.48 + tire_level * 0.16
+			var max_traction: float = normal_load * grip
+			var actual_force: float = clampf(engine_force, -max_traction, max_traction)
 			slip_amount = clampf((absf(engine_force) - max_traction) / maxf(engine_force, 1.0), 0.0, 1.0)
 			apply_central_force(forward * actual_force)
 			# Tire spin increases when engine torque exceeds available grip.
