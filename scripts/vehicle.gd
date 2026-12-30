@@ -57,10 +57,10 @@ func _physics_process(delta: float) -> void:
 		var ground_normal := last_ground_normal.normalized()
 		var forward := global_basis.x.slide(ground_normal).normalized()
 		if forward.length_squared() > 0.01:
-			var engine_force := (38.0 + engine_level * 5.0) * drive
+			var engine_force := (18.0 + engine_level * 2.8) * drive
 			var normal_load := mass * 9.8 * float(grounded_wheels) / 4.0
 			var grip := 0.72 + tire_level * 0.13
-			var max_traction := normal_load * grip * float(grounded_wheels) / 2.0
+			var max_traction := normal_load * grip
 			var actual_force := clampf(engine_force, -max_traction, max_traction)
 			slip_amount = clampf((absf(engine_force) - max_traction) / maxf(engine_force, 1.0), 0.0, 1.0)
 			apply_central_force(forward * actual_force)
@@ -82,7 +82,7 @@ func _physics_process(delta: float) -> void:
 	angular_velocity.z = clampf(angular_velocity.z, -4.0, 4.0)
 
 	for i in range(wheel_nodes.size()):
-		wheel_nodes[i].rotation.y = wheel_spin[i]
+		wheel_nodes[i].rotation = Vector3(PI / 2.0, 0.0, wheel_spin[i])
 
 	if upright_amount < -0.55:
 		inverted_time += delta
