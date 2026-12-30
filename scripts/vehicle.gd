@@ -123,7 +123,7 @@ func _apply_suspension(_delta: float) -> int:
 		var distance := ray_start.distance_to(hit.position)
 		var compression := SUSPENSION_REST_LENGTH - distance
 		var normal: Vector3 = hit.normal.normalized()
-		var offset := hit.position - global_position
+		var offset: Vector3 = hit.position - global_position
 		var point_velocity := linear_velocity + angular_velocity.cross(offset)
 		if compression > 0.0:
 			var damping := SPRING_DAMPING + suspension_level * 1.8
