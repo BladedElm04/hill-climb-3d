@@ -74,8 +74,10 @@ func _process(delta: float) -> void:
 		_reach_checkpoint()
 	if fuel <= 0.0:
 		_end_run("OUT OF FUEL")
-	if vehicle.global_position.y < -35.0:
+	if vehicle.global_position.y < -18.0:
 		_end_run("LOST IN THE VALLEY")
+	elif absf(vehicle.global_position.z) > 9.0:
+		_end_run("OFF THE TRACK")
 
 
 func _setup_environment() -> void:
@@ -108,9 +110,9 @@ func _generate_until(target_x: float) -> void:
 		var next_y := clampf(terrain_y + rise, -4.0, 36.0 + next_x * 0.035)
 		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		if next_x > 5.0 and rng.randf() < 0.78:
-			_spawn_pickup(next_x + rng.randf_range(2.0, 8.0), maxf(terrain_y, next_y) + rng.randf_range(1.3, 3.0), "coin")
+			_spawn_pickup(next_x + rng.randf_range(2.0, 8.0), maxf(terrain_y, next_y) + rng.randf_range(0.75, 1.25), "coin")
 		if next_x > 20.0 and rng.randf() < 0.055:
-			_spawn_pickup(next_x + 5.0, maxf(terrain_y, next_y) + 1.8, "fuel")
+			_spawn_pickup(next_x + 5.0, maxf(terrain_y, next_y) + 0.95, "fuel")
 		terrain_y = next_y
 		next_x += SEGMENT_LENGTH
 
@@ -133,6 +135,17 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	shape.size = mesh.size
 	collision.shape = shape
 	segment.add_child(collision)
+
+	# Invisible safety rails on both sides of the playable lane.
+	for side in [-1.0, 1.0]:
+		var rail := StaticBody3D.new()
+		rail.position = Vector3(0.0, 2.8, side * 5.85)
+		segment.add_child(rail)
+		var rail_collision := CollisionShape3D.new()
+		var rail_shape := BoxShape3D.new()
+		rail_shape.size = Vector3(length, 7.0, 0.45)
+		rail_collision.shape = rail_shape
+		rail.add_child(rail_collision)
 
 
 func _cleanup_terrain(before_x: float) -> void:
