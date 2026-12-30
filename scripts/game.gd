@@ -13,6 +13,7 @@ func _ready() -> void:
 	_build_track()
 	_create_vehicle()
 	_setup_hud()
+	_setup_touch_controls()
 
 
 func _process(_delta: float) -> void:
@@ -130,3 +131,57 @@ func _setup_hud() -> void:
 	controls.position = Vector2(22, 630)
 	controls.add_theme_font_size_override("font_size", 15)
 	layer.add_child(controls)
+
+
+
+func _setup_touch_controls() -> void:
+	if not OS.has_feature("mobile"):
+		return
+
+	var layer := get_node_or_null("TouchControls") as CanvasLayer
+	if layer == null:
+		layer = CanvasLayer.new()
+		layer.name = "TouchControls"
+		add_child(layer)
+
+	_add_touch_button(layer, "TILT\nLEFT", "tilt_left", Vector2(24, 500), Vector2(104, 76))
+	_add_touch_button(layer, "TILT\nRIGHT", "tilt_right", Vector2(138, 500), Vector2(104, 76))
+	_add_touch_button(layer, "BRAKE", "brake", Vector2(850, 500), Vector2(130, 76))
+	_add_touch_button(layer, "GAS", "accelerate", Vector2(990, 500), Vector2(150, 76))
+
+
+func _add_touch_button(layer: CanvasLayer, caption: String, action: String, position: Vector2, button_size: Vector2) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.position = position
+	button.custom_minimum_size = button_size
+	button.add_theme_font_size_override("font_size", 20)
+	button.add_theme_color_override("font_color", Color.WHITE)
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_stylebox_override("normal", _make_touch_style(Color(0.08, 0.12, 0.16, 0.72)))
+	button.add_theme_stylebox_override("pressed", _make_touch_style(Color(0.9, 0.32, 0.08, 0.9)))
+	button.button_down.connect(_on_touch_action.bind(action, true))
+	button.button_up.connect(_on_touch_action.bind(action, false))
+	layer.add_child(button)
+
+
+func _make_touch_style(color: Color) -> StyleBox:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.corner_radius_top_left = 14
+	style.corner_radius_top_right = 14
+	style.corner_radius_bottom_left = 14
+	style.corner_radius_bottom_right = 14
+	style.border_width_left = 2
+	style.border_width_right = 2
+	style.border_width_top = 2
+	style.border_width_bottom = 2
+	style.border_color = Color(1.0, 1.0, 1.0, 0.25)
+	return style
+
+
+func _on_touch_action(action: String, pressed: bool) -> void:
+	if pressed:
+		Input.action_press(action)
+	else:
+		Input.action_release(action)
