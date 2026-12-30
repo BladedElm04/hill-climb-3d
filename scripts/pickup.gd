@@ -21,6 +21,7 @@ func _ready() -> void:
 		mesh.bottom_radius = 0.42
 		mesh.height = 0.12
 		visual.mesh = mesh
+		visual.rotation.x = PI / 2.0
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color(1.0, 0.72, 0.08)
 		material.metallic = 0.55
@@ -41,7 +42,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	spin += delta
 	if is_instance_valid(visual):
-		visual.rotation.y = spin * 2.0
+		visual.rotation.z = spin * 2.0
 		visual.position.y = sin(spin * 2.5) * 0.12
 
 
