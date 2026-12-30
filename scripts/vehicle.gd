@@ -44,20 +44,21 @@ func _physics_process(delta: float) -> void:
 	var upright := upright_amount > 0.15
 	var grounded := _has_ground_contact()
 
-	if upright:
-		var drive_force := drive * (30.0 + engine_level * 4.0)
-		var max_speed := 22.0 + engine_level * 1.5
+	_apply_suspension()
+
+	# Ground drive changes forward speed. In the air, gas/brake only rotate the car.
+	if grounded and upright:
+		var drive_force := drive * (34.0 + engine_level * 4.0)
+		var max_speed := 24.0 + engine_level * 1.5
 		if absf(linear_velocity.x) > max_speed and signf(linear_velocity.x) == signf(drive):
 			drive_force *= 0.18
 		apply_central_force(Vector3(drive_force, 0.0, 0.0))
 
-	_apply_suspension()
-
-	# Gas lifts the nose and brake drops it, mainly while airborne.
+	# Classic Hill Climb behavior: gas raises the nose; brake lowers it in flight.
 	if not grounded:
-		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 22.0 - angular_velocity.z * 2.8))
+		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 27.0 - angular_velocity.z * 1.8))
 	else:
-		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 5.0))
+		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 3.0))
 	angular_velocity.z = clampf(angular_velocity.z, -4.2, 4.2)
 
 	for wheel in wheel_nodes:
@@ -98,17 +99,20 @@ func _apply_suspension() -> void:
 		var distance := ray_start.distance_to(hit.position)
 		var compression := SUSPENSION_REST_LENGTH - distance
 		var offset := ray_start - global_position
+		var normal: Vector3 = hit.normal.normalized()
 		var point_velocity := linear_velocity + angular_velocity.cross(offset)
-		var force := clampf(compression * spring_strength - point_velocity.dot(Vector3.UP) * SPRING_DAMPING, 0.0, 230.0)
-		apply_force(Vector3.UP * force, offset)
-		wheel_nodes[i].position = to_local(hit.position) + Vector3.UP * WHEEL_RADIUS
+		# A spring only pushes when compressed. It never pulls the chassis toward terrain.
+		if compression > 0.0:
+			var force := clampf(compression * spring_strength - point_velocity.dot(normal) * SPRING_DAMPING, 0.0, 190.0)
+			apply_force(normal * force, offset)
+		wheel_nodes[i].position = to_local(hit.position) + normal * WHEEL_RADIUS
 
 
 func _has_ground_contact() -> bool:
 	var space_state := get_world_3d().direct_space_state
 	for anchor in wheel_anchors:
 		var start := to_global(anchor)
-		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * (SUSPENSION_MAX_LENGTH + 0.12))
+		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * (SUSPENSION_REST_LENGTH + 0.07))
 		query.exclude = [get_rid()]
 		if not space_state.intersect_ray(query).is_empty():
 			return true
