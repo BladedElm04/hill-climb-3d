@@ -76,8 +76,6 @@ func _process(delta: float) -> void:
 		_end_run("OUT OF FUEL")
 	if vehicle.global_position.y < -18.0:
 		_end_run("LOST IN THE VALLEY")
-	elif absf(vehicle.global_position.z) > 9.0:
-		_end_run("OFF THE TRACK")
 
 
 func _setup_environment() -> void:
@@ -168,7 +166,7 @@ func _spawn_pickup(x: float, y: float, kind: String) -> void:
 func _create_vehicle() -> void:
 	vehicle = VehicleScript.new()
 	vehicle.name = "PlayerVehicle"
-	vehicle.position = Vector3(0.0, 2.0, 0.0)
+	vehicle.position = Vector3(0.0, 1.0, 0.0)
 	vehicle.died.connect(_on_vehicle_died)
 	add_child(vehicle)
 	_apply_upgrades()
@@ -209,7 +207,7 @@ func _setup_hud() -> void:
 	status_label = _make_label(layer, "", 18)
 	status_label.position = Vector2(440, 22)
 	var controls := Label.new()
-	controls.text = "W / ↑ GAS     S / ↓ BRAKE     A / ←  D / → BALANCE"
+	controls.text = "W / ↑ GAS = NOSE UP     S / ↓ BRAKE = NOSE DOWN"
 	controls.position = Vector2(22, 670)
 	controls.add_theme_font_size_override("font_size", 14)
 	layer.add_child(controls)
@@ -412,8 +410,6 @@ func _setup_touch_controls() -> void:
 	touch_layer = CanvasLayer.new()
 	touch_layer.name = "TouchControls"
 	add_child(touch_layer)
-	_add_touch_button(touch_layer, "TILT LEFT", "tilt_left", Vector2(24, 520), Vector2(110, 72))
-	_add_touch_button(touch_layer, "TILT RIGHT", "tilt_right", Vector2(144, 520), Vector2(110, 72))
 	_add_touch_button(touch_layer, "BRAKE", "brake", Vector2(850, 520), Vector2(130, 72))
 	_add_touch_button(touch_layer, "GAS", "accelerate", Vector2(990, 520), Vector2(150, 72))
 
