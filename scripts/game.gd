@@ -100,17 +100,24 @@ func _setup_environment() -> void:
 func _generate_until(target_x: float) -> void:
 	while next_x < target_x:
 		var difficulty := 1.0 + minf(maxf(next_x, 0.0) / 1600.0, 3.0)
-		terrain_slope = clampf(terrain_slope + rng.randf_range(-0.30, 0.30) * difficulty, -0.43 * difficulty, 0.43 * difficulty)
-		if rng.randf() < 0.28:
-			terrain_slope *= -rng.randf_range(0.45, 1.0)
+		if next_x < 50.0:
+			terrain_slope = 0.0
+		else:
+			terrain_slope = clampf(terrain_slope + rng.randf_range(-0.30, 0.30) * difficulty, -0.43 * difficulty, 0.43 * difficulty)
+			if rng.randf() < 0.28:
+				terrain_slope *= -rng.randf_range(0.45, 1.0)
 		var rise := terrain_slope * SEGMENT_LENGTH
 		rise = clampf(rise, -4.8 * difficulty, 4.8 * difficulty)
 		var next_y := clampf(terrain_y + rise, -4.0, 36.0 + next_x * 0.035)
 		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
-		if next_x > 5.0 and rng.randf() < 0.78:
-			_spawn_pickup(next_x + rng.randf_range(2.0, 8.0), maxf(terrain_y, next_y) + rng.randf_range(0.75, 1.25), "coin")
-		if next_x > 20.0 and rng.randf() < 0.055:
-			_spawn_pickup(next_x + 5.0, maxf(terrain_y, next_y) + 0.95, "fuel")
+		if next_x > 55.0 and rng.randf() < 0.78:
+			var coin_x := next_x + rng.randf_range(2.0, 8.0)
+			var coin_y := lerpf(terrain_y, next_y, (coin_x - next_x) / SEGMENT_LENGTH) + rng.randf_range(1.05, 1.65)
+			_spawn_pickup(coin_x, coin_y, "coin")
+		if next_x > 80.0 and rng.randf() < 0.055:
+			var fuel_x := next_x + 5.0
+			var fuel_y := lerpf(terrain_y, next_y, 0.5) + 1.15
+			_spawn_pickup(fuel_x, fuel_y, "fuel")
 		terrain_y = next_y
 		next_x += SEGMENT_LENGTH
 
