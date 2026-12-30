@@ -1,27 +1,81 @@
 extends Node3D
 
 const VehicleScript = preload("res://scripts/vehicle.gd")
+const PickupScript = preload("res://scripts/pickup.gd")
+const SEGMENT_LENGTH := 10.0
+const GENERATE_AHEAD := 115.0
+const KEEP_BEHIND := 35.0
+const CHECKPOINT_DISTANCE := 500.0
 
 var vehicle: RigidBody3D
+var terrain_root: Node3D
+var pickup_root: Node3D
 var distance_label: Label
 var speed_label: Label
-var start_x := 0.0
+var fuel_bar: ProgressBar
+var coins_label: Label
+var checkpoint_label: Label
+var status_label: Label
+var menu_layer: CanvasLayer
+var game_over_panel: PanelContainer
+var garage_panel: PanelContainer
+var menu_panel: PanelContainer
+var segment_material: StandardMaterial3D
+var rng := RandomNumberGenerator.new()
+var next_x := -20.0
+var terrain_y := 0.0
+var terrain_slope := 0.0
+var run_distance := 0.0
+var best_distance := 0.0
+var coins := 0
+var run_coins := 0
+var fuel := 100.0
+var fuel_capacity := 100.0
+var checkpoint_next := CHECKPOINT_DISTANCE
+var checkpoint_bonus := 25
+var run_active := false
+var game_finished := false
+var save := ConfigFile.new()
+var upgrades := {"engine": 0, "suspension": 0, "tires": 0, "fuel": 0}
+var upgrade_costs := {"engine": 100, "suspension": 100, "tires": 100, "fuel": 100}
+var upgrade_labels := {}
+var touch_layer: CanvasLayer
 
 
 func _ready() -> void:
+	_load_save()
 	_setup_environment()
-	_build_track()
+	terrain_root = Node3D.new()
+	terrain_root.name = "GeneratedTerrain"
+	add_child(terrain_root)
+	pickup_root = Node3D.new()
+	pickup_root.name = "Pickups"
+	add_child(pickup_root)
+	segment_material = StandardMaterial3D.new()
+	segment_material.albedo_color = Color(0.43, 0.34, 0.23)
+	segment_material.roughness = 1.0
+	rng.randomize()
+	_generate_until(GENERATE_AHEAD)
 	_create_vehicle()
 	_setup_hud()
 	_setup_touch_controls()
+	_show_main_menu()
 
 
-func _process(_delta: float) -> void:
-	if not is_instance_valid(vehicle):
+func _process(delta: float) -> void:
+	if not run_active or not is_instance_valid(vehicle):
 		return
-	var distance := maxf(0.0, vehicle.global_position.x - start_x)
-	distance_label.text = "DISTANCE  %04d m" % int(distance)
-	speed_label.text = "SPEED  %03d km/h" % int(vehicle.linear_velocity.length() * 3.6)
+	run_distance = maxf(0.0, vehicle.global_position.x)
+	fuel = maxf(0.0, fuel - delta * (1.0 + run_distance / 5000.0))
+	_generate_until(vehicle.global_position.x + GENERATE_AHEAD)
+	_cleanup_terrain(vehicle.global_position.x - KEEP_BEHIND)
+	_update_hud()
+	if run_distance >= checkpoint_next:
+		_reach_checkpoint()
+	if fuel <= 0.0:
+		_end_run("OUT OF FUEL")
+	if vehicle.global_position.y < -35.0:
+		_end_run("LOST IN THE VALLEY")
 
 
 func _setup_environment() -> void:
@@ -32,122 +86,315 @@ func _setup_environment() -> void:
 	environment.sky.sky_material = ProceduralSkyMaterial.new()
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.72, 0.79, 0.9)
-	environment.ambient_light_energy = 0.65
+	environment.ambient_light_energy = 0.7
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = environment
 	add_child(world)
-
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sun.light_energy = 1.25
+	sun.light_energy = 1.3
 	sun.shadow_enabled = true
 	add_child(sun)
 
 
-func _build_track() -> void:
-	var points: Array[Vector2] = [
-		Vector2(-12, 0), Vector2(0, 0), Vector2(12, 1.2),
-		Vector2(24, 4.2), Vector2(36, 2.0), Vector2(48, 5.0),
-		Vector2(60, 9.0), Vector2(72, 6.5), Vector2(84, 8.0),
-		Vector2(96, 12.0), Vector2(108, 9.0), Vector2(120, 11.0),
-		Vector2(132, 15.0), Vector2(144, 12.0), Vector2(156, 14.0),
-		Vector2(168, 18.0), Vector2(180, 15.0), Vector2(192, 17.0)
-	]
+func _generate_until(target_x: float) -> void:
+	while next_x < target_x:
+		var difficulty := 1.0 + minf(next_x / 1800.0, 2.8)
+		terrain_slope = clampf(terrain_slope + rng.randf_range(-0.19, 0.19) * difficulty, -0.48 * difficulty, 0.48 * difficulty)
+		if rng.randf() < 0.18:
+			terrain_slope *= -rng.randf_range(0.25, 0.7)
+		var rise := terrain_slope * SEGMENT_LENGTH
+		rise = clampf(rise, -4.2 * difficulty, 4.2 * difficulty)
+		var next_y := clampf(terrain_y + rise, -4.0, 36.0 + next_x * 0.035)
+		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
+		if next_x > 5.0 and rng.randf() < 0.78:
+			_spawn_pickup(next_x + rng.randf_range(2.0, 8.0), maxf(terrain_y, next_y) + rng.randf_range(1.3, 3.0), "coin")
+		if next_x > 20.0 and rng.randf() < 0.055:
+			_spawn_pickup(next_x + 5.0, maxf(terrain_y, next_y) + 1.8, "fuel")
+		terrain_y = next_y
+		next_x += SEGMENT_LENGTH
 
-	var track_material := StandardMaterial3D.new()
-	track_material.albedo_color = Color(0.34, 0.29, 0.22)
-	track_material.roughness = 1.0
 
-	for i in range(points.size() - 1):
-		var a := points[i]
-		var b := points[i + 1]
-		var midpoint := (a + b) * 0.5
-		var segment := StaticBody3D.new()
-		segment.position = Vector3(midpoint.x, midpoint.y - 0.25, 0.0)
-		segment.rotation.z = atan2(b.y - a.y, b.x - a.x)
-		add_child(segment)
+func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
+	var midpoint := Vector2((x1 + x2) * 0.5, (y1 + y2) * 0.5)
+	var segment := StaticBody3D.new()
+	segment.position = Vector3(midpoint.x, midpoint.y - 0.25, 0.0)
+	segment.rotation.z = atan2(y2 - y1, x2 - x1)
+	terrain_root.add_child(segment)
+	var length := Vector2(x2 - x1, y2 - y1).length() + 0.5
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(length, 0.6, 12.0)
+	var visual := MeshInstance3D.new()
+	visual.mesh = mesh
+	visual.material_override = segment_material
+	segment.add_child(visual)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = mesh.size
+	collision.shape = shape
+	segment.add_child(collision)
 
-		var length := a.distance_to(b) + 0.4
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(length, 0.6, 12.0)
-		var visual := MeshInstance3D.new()
-		visual.mesh = mesh
-		visual.material_override = track_material
-		segment.add_child(visual)
 
-		var collision := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = mesh.size
-		collision.shape = shape
-		segment.add_child(collision)
+func _cleanup_terrain(before_x: float) -> void:
+	for segment in terrain_root.get_children():
+		if segment.global_position.x < before_x:
+			segment.queue_free()
+	for pickup in pickup_root.get_children():
+		if pickup.global_position.x < before_x:
+			pickup.queue_free()
 
-	# Decorative distant hills.
-	for i in range(8):
-		var hill := MeshInstance3D.new()
-		var shape := SphereMesh.new()
-		shape.radius = randf_range(7.0, 13.0)
-		shape.height = shape.radius * 1.2
-		hill.mesh = shape
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.28, 0.43, 0.36).lerp(Color(0.42, 0.5, 0.35), randf())
-		hill.material_override = mat
-		hill.position = Vector3(i * 28.0 - 10.0, -shape.radius * 0.45, -22.0 - randf_range(0.0, 15.0))
-		add_child(hill)
+
+func _spawn_pickup(x: float, y: float, kind: String) -> void:
+	var pickup = PickupScript.new()
+	pickup.kind = kind
+	pickup.position = Vector3(x, y, 0.0)
+	pickup.collected.connect(_on_pickup_collected)
+	pickup_root.add_child(pickup)
 
 
 func _create_vehicle() -> void:
 	vehicle = VehicleScript.new()
 	vehicle.name = "PlayerVehicle"
 	vehicle.position = Vector3(0.0, 2.0, 0.0)
+	vehicle.died.connect(_on_vehicle_died)
 	add_child(vehicle)
-	start_x = vehicle.position.x
+	_apply_upgrades()
+
+
+func _apply_upgrades() -> void:
+	if not is_instance_valid(vehicle):
+		return
+	vehicle.engine_level = upgrades.engine
+	vehicle.suspension_level = upgrades.suspension
+	vehicle.tire_level = upgrades.tires
 
 
 func _setup_hud() -> void:
 	var layer := CanvasLayer.new()
+	layer.name = "HUD"
 	add_child(layer)
-
 	var panel := PanelContainer.new()
-	panel.position = Vector2(22, 20)
-	panel.custom_minimum_size = Vector2(250, 82)
+	panel.position = Vector2(20, 18)
+	panel.custom_minimum_size = Vector2(285, 142)
 	layer.add_child(panel)
-
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 4)
+	column.add_theme_constant_override("separation", 3)
 	panel.add_child(column)
-
-	distance_label = Label.new()
-	distance_label.text = "DISTANCE  0000 m"
-	distance_label.add_theme_font_size_override("font_size", 20)
-	column.add_child(distance_label)
-
-	speed_label = Label.new()
-	speed_label.text = "SPEED  000 km/h"
-	speed_label.add_theme_font_size_override("font_size", 16)
-	column.add_child(speed_label)
-
+	distance_label = _make_label(column, "DISTANCE  0000 m", 19)
+	speed_label = _make_label(column, "SPEED  000 km/h", 15)
+	coins_label = _make_label(column, "COINS  0", 15)
+	var fuel_row := HBoxContainer.new()
+	column.add_child(fuel_row)
+	_make_label(fuel_row, "FUEL", 14)
+	fuel_bar = ProgressBar.new()
+	fuel_bar.custom_minimum_size = Vector2(155, 18)
+	fuel_bar.max_value = 100.0
+	fuel_bar.value = 100.0
+	fuel_bar.show_percentage = false
+	fuel_row.add_child(fuel_bar)
+	checkpoint_label = _make_label(column, "NEXT CHECKPOINT  500 m", 12)
+	status_label = _make_label(layer, "", 18)
+	status_label.position = Vector2(440, 22)
 	var controls := Label.new()
-	controls.text = "W / ↑  ACCELERATE     S / ↓  BRAKE\nA / ←  TILT LEFT       D / →  TILT RIGHT"
-	controls.position = Vector2(22, 630)
-	controls.add_theme_font_size_override("font_size", 15)
+	controls.text = "W / ↑ GAS     S / ↓ BRAKE     A / ←  D / → BALANCE"
+	controls.position = Vector2(22, 670)
+	controls.add_theme_font_size_override("font_size", 14)
 	layer.add_child(controls)
 
+
+func _make_label(parent: Node, value: String, size: int) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_font_size_override("font_size", size)
+	parent.add_child(label)
+	return label
+
+
+func _update_hud() -> void:
+	distance_label.text = "DISTANCE  %04d m" % int(run_distance)
+	speed_label.text = "SPEED  %03d km/h" % int(vehicle.linear_velocity.length() * 3.6)
+	coins_label.text = "COINS  %d  (+%d)" % [coins, run_coins]
+	fuel_bar.value = fuel
+	checkpoint_label.text = "NEXT CHECKPOINT  %d m" % int(checkpoint_next)
+
+
+func _reach_checkpoint() -> void:
+	coins += checkpoint_bonus
+	run_coins += checkpoint_bonus
+	checkpoint_bonus += 10
+	checkpoint_next += CHECKPOINT_DISTANCE
+	_save_game()
+	status_label.text = "CHECKPOINT! +%d COINS" % (checkpoint_bonus - 10)
+
+
+func _on_pickup_collected(kind: String) -> void:
+	if not run_active:
+		return
+	if kind == "coin":
+		coins += 1
+		run_coins += 1
+	elif kind == "fuel":
+		fuel = minf(fuel_capacity, fuel + 35.0)
+		status_label.text = "FUEL +35%"
+	_save_game()
+
+
+func _on_vehicle_died(reason: String) -> void:
+	_end_run(reason)
+
+
+func _end_run(reason: String) -> void:
+	if not run_active:
+		return
+	run_active = false
+	game_finished = true
+	coins += 0
+	best_distance = maxf(best_distance, run_distance)
+	_save_game()
+	Input.action_release("accelerate")
+	Input.action_release("brake")
+	Input.action_release("tilt_left")
+	Input.action_release("tilt_right")
+	_show_game_over(reason)
+
+
+func _start_run() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+	# Run starts after the freshly reloaded scene has completed _ready.
+	call_deferred("_activate_run")
+
+
+func _activate_run() -> void:
+	run_active = true
+	game_finished = false
+	run_distance = 0.0
+	run_coins = 0
+	fuel_capacity = 100.0 + upgrades.fuel * 18.0
+	fuel = fuel_capacity
+	checkpoint_next = CHECKPOINT_DISTANCE
+	checkpoint_bonus = 25
+
+
+func _show_main_menu() -> void:
+	_clear_menu()
+	menu_panel = _make_menu_panel("HILL CLIMB 3D")
+	var column := menu_panel.get_child(0) as VBoxContainer
+	_make_label(column, "BEST DISTANCE  %d m" % int(best_distance), 15)
+	_make_label(column, "Winding roads. One more run.", 13)
+	_add_menu_button(column, "START DRIVE", _start_run)
+	_add_menu_button(column, "GARAGE / UPGRADES", _show_garage)
+	_add_menu_button(column, "QUIT", func(): get_tree().quit())
+
+
+func _show_game_over(reason: String) -> void:
+	_clear_menu()
+	menu_panel = _make_menu_panel("RUN OVER")
+	var column := menu_panel.get_child(0) as VBoxContainer
+	_make_label(column, reason, 17)
+	_make_label(column, "DISTANCE  %d m" % int(run_distance), 15)
+	_make_label(column, "COINS EARNED  %d" % run_coins, 15)
+	_add_menu_button(column, "TRY AGAIN", _start_run)
+	_add_menu_button(column, "GARAGE", _show_garage)
+	_add_menu_button(column, "MAIN MENU", _show_main_menu)
+
+
+func _show_garage() -> void:
+	_clear_menu()
+	menu_panel = _make_menu_panel("GARAGE")
+	var column := menu_panel.get_child(0) as VBoxContainer
+	_make_label(column, "AVAILABLE COINS  %d" % coins, 16)
+	_make_upgrade_row(column, "ENGINE", "engine", "More acceleration")
+	_make_upgrade_row(column, "SUSPENSION", "suspension", "Improved landing control")
+	_make_upgrade_row(column, "TIRES", "tires", "Better grip and stability")
+	_make_upgrade_row(column, "FUEL TANK", "fuel", "More time per run")
+	_add_menu_button(column, "BACK TO MENU", _show_main_menu)
+
+
+func _make_upgrade_row(parent: VBoxContainer, title: String, key: String, description: String) -> void:
+	var row := VBoxContainer.new()
+	parent.add_child(row)
+	var level := int(upgrades[key])
+	var cost := int(upgrade_costs[key] * pow(1.65, level))
+	var label := _make_label(row, "%s  LV.%d  -  %d COINS" % [title, level, cost], 14)
+	upgrade_labels[key] = label
+	_make_label(row, description, 11)
+	var button := Button.new()
+	button.text = "UPGRADE"
+	button.disabled = level >= 8 or coins < cost
+	button.pressed.connect(_buy_upgrade.bind(key, cost))
+	row.add_child(button)
+
+
+func _buy_upgrade(key: String, cost: int) -> void:
+	if coins < cost or int(upgrades[key]) >= 8:
+		return
+	coins -= cost
+	upgrades[key] = int(upgrades[key]) + 1
+	_save_game()
+	_show_garage()
+
+
+func _make_menu_panel(title: String) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.position = Vector2(390, 95)
+	panel.custom_minimum_size = Vector2(500, 510)
+	panel.size = Vector2(500, 510)
+	menu_layer.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 9)
+	panel.add_child(column)
+	var heading := Label.new()
+	heading.text = title
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 30)
+	column.add_child(heading)
+	return panel
+
+
+func _add_menu_button(parent: VBoxContainer, caption: String, callback: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(0, 42)
+	button.pressed.connect(callback)
+	parent.add_child(button)
+
+
+func _clear_menu() -> void:
+	if menu_layer == null:
+		menu_layer = CanvasLayer.new()
+		menu_layer.name = "Menus"
+		add_child(menu_layer)
+	for child in menu_layer.get_children():
+		child.queue_free()
+
+
+func _load_save() -> void:
+	save.load("user://hill_climb_save.cfg")
+	coins = int(save.get_value("progress", "coins", 0))
+	best_distance = float(save.get_value("progress", "best_distance", 0.0))
+	for key in upgrades.keys():
+		upgrades[key] = int(save.get_value("upgrades", key, 0))
+
+
+func _save_game() -> void:
+	save.set_value("progress", "coins", coins)
+	save.set_value("progress", "best_distance", best_distance)
+	for key in upgrades.keys():
+		save.set_value("upgrades", key, upgrades[key])
+	save.save("user://hill_climb_save.cfg")
 
 
 func _setup_touch_controls() -> void:
 	if not OS.has_feature("mobile"):
 		return
-
-	var layer := get_node_or_null("TouchControls") as CanvasLayer
-	if layer == null:
-		layer = CanvasLayer.new()
-		layer.name = "TouchControls"
-		add_child(layer)
-
-	_add_touch_button(layer, "TILT\nLEFT", "tilt_left", Vector2(24, 500), Vector2(104, 76))
-	_add_touch_button(layer, "TILT\nRIGHT", "tilt_right", Vector2(138, 500), Vector2(104, 76))
-	_add_touch_button(layer, "BRAKE", "brake", Vector2(850, 500), Vector2(130, 76))
-	_add_touch_button(layer, "GAS", "accelerate", Vector2(990, 500), Vector2(150, 76))
+	touch_layer = CanvasLayer.new()
+	touch_layer.name = "TouchControls"
+	add_child(touch_layer)
+	_add_touch_button(touch_layer, "TILT LEFT", "tilt_left", Vector2(24, 520), Vector2(110, 72))
+	_add_touch_button(touch_layer, "TILT RIGHT", "tilt_right", Vector2(144, 520), Vector2(110, 72))
+	_add_touch_button(touch_layer, "BRAKE", "brake", Vector2(850, 520), Vector2(130, 72))
+	_add_touch_button(touch_layer, "GAS", "accelerate", Vector2(990, 520), Vector2(150, 72))
 
 
 func _add_touch_button(layer: CanvasLayer, caption: String, action: String, position: Vector2, button_size: Vector2) -> void:
@@ -155,29 +402,10 @@ func _add_touch_button(layer: CanvasLayer, caption: String, action: String, posi
 	button.text = caption
 	button.position = position
 	button.custom_minimum_size = button_size
-	button.add_theme_font_size_override("font_size", 20)
-	button.add_theme_color_override("font_color", Color.WHITE)
-	button.add_theme_color_override("font_hover_color", Color.WHITE)
-	button.add_theme_stylebox_override("normal", _make_touch_style(Color(0.08, 0.12, 0.16, 0.72)))
-	button.add_theme_stylebox_override("pressed", _make_touch_style(Color(0.9, 0.32, 0.08, 0.9)))
+	button.add_theme_font_size_override("font_size", 18)
 	button.button_down.connect(_on_touch_action.bind(action, true))
 	button.button_up.connect(_on_touch_action.bind(action, false))
 	layer.add_child(button)
-
-
-func _make_touch_style(color: Color) -> StyleBox:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.corner_radius_top_left = 14
-	style.corner_radius_top_right = 14
-	style.corner_radius_bottom_left = 14
-	style.corner_radius_bottom_right = 14
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.border_color = Color(1.0, 1.0, 1.0, 0.25)
-	return style
 
 
 func _on_touch_action(action: String, pressed: bool) -> void:
