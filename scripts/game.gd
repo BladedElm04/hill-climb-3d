@@ -260,20 +260,27 @@ func _end_run(reason: String) -> void:
 
 func _start_run() -> void:
 	get_tree().paused = false
-	get_tree().reload_current_scene()
-	# Run starts after the freshly reloaded scene has completed _ready.
-	call_deferred("_activate_run")
-
-
-func _activate_run() -> void:
-	run_active = true
-	game_finished = false
+	for child in terrain_root.get_children():
+		child.queue_free()
+	for child in pickup_root.get_children():
+		child.queue_free()
+	if is_instance_valid(vehicle):
+		vehicle.queue_free()
+	next_x = -20.0
+	terrain_y = 0.0
+	terrain_slope = 0.0
 	run_distance = 0.0
 	run_coins = 0
-	fuel_capacity = 100.0 + upgrades.fuel * 18.0
-	fuel = fuel_capacity
 	checkpoint_next = CHECKPOINT_DISTANCE
 	checkpoint_bonus = 25
+	fuel_capacity = 100.0 + upgrades.fuel * 18.0
+	fuel = fuel_capacity
+	_generate_until(GENERATE_AHEAD)
+	_create_vehicle()
+	run_active = true
+	game_finished = false
+	status_label.text = ""
+	_clear_menu()
 
 
 func _show_main_menu() -> void:
@@ -366,6 +373,7 @@ func _clear_menu() -> void:
 		menu_layer.name = "Menus"
 		add_child(menu_layer)
 	for child in menu_layer.get_children():
+		menu_layer.remove_child(child)
 		child.queue_free()
 
 
