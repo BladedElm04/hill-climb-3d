@@ -3,8 +3,11 @@ extends RigidBody3D
 signal died(reason: String)
 
 const WHEEL_RADIUS := 0.43
-const SUSPENSION_REST_LENGTH := 0.78
-const SUSPENSION_MAX_LENGTH := 1.15
+const SUSPENSION_REST_LENGTH := 0.68
+const SUSPENSION_MAX_LENGTH := 1.05
+const SPRING_STIFFNESS := 125.0
+const SPRING_DAMPING := 13.0
+
 var wheel_nodes: Array[MeshInstance3D] = []
 var wheel_anchors: Array[Vector3] = []
 var camera_rig: Node3D
@@ -20,10 +23,13 @@ var death_sent := false
 func _ready() -> void:
 	mass = 1.4
 	gravity_scale = 1.0
-	linear_damp = 0.12
-	angular_damp = 2.4
+	linear_damp = 0.08
+	angular_damp = 3.0
 	continuous_cd = true
 	can_sleep = false
+	axis_lock_linear_z = true
+	axis_lock_angular_x = true
+	axis_lock_angular_y = true
 	_build_vehicle()
 	camera_target = global_position
 
@@ -31,29 +37,37 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if death_sent:
 		return
-	var throttle := Input.get_action_strength("accelerate") - Input.get_action_strength("brake")
-	var tilt := Input.get_action_strength("tilt_right") - Input.get_action_strength("tilt_left")
-	var forward_speed := linear_velocity.x
-	var drive_force := throttle * (34.0 + engine_level * 5.0)
-	if absf(forward_speed) > 24.0 + engine_level * 2.0 and signf(forward_speed) == signf(throttle):
-		drive_force *= 0.22
-	apply_central_force(Vector3(drive_force, 0.0, 0.0))
-	_apply_suspension()
+	var throttle := Input.get_action_strength("accelerate")
+	var brake := Input.get_action_strength("brake")
+	var drive := throttle - brake
+	var upright_amount := global_basis.y.dot(Vector3.UP)
+	var upright := upright_amount > 0.15
 	var grounded := _has_ground_contact()
-	# Stronger pitch authority and angular damping make the balance keys responsive.
-	var balance_strength := 18.0 if grounded else 25.0
-	var pitch_damping := 5.5 if grounded else 2.2
-	apply_torque(Vector3(0.0, 0.0, -tilt * balance_strength - angular_velocity.z * pitch_damping))
-	if absf(angular_velocity.z) > 5.0:
-		angular_velocity.z = signf(angular_velocity.z) * 5.0
+
+	if upright:
+		var drive_force := drive * (30.0 + engine_level * 4.0)
+		var max_speed := 22.0 + engine_level * 1.5
+		if absf(linear_velocity.x) > max_speed and signf(linear_velocity.x) == signf(drive):
+			drive_force *= 0.18
+		apply_central_force(Vector3(drive_force, 0.0, 0.0))
+
+	_apply_suspension()
+
+	# Gas lifts the nose and brake drops it, mainly while airborne.
+	if not grounded:
+		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 22.0 - angular_velocity.z * 2.8))
+	else:
+		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 5.0))
+	angular_velocity.z = clampf(angular_velocity.z, -4.2, 4.2)
+
 	for wheel in wheel_nodes:
-		wheel.rotate_object_local(Vector3(0.0, 0.0, 1.0), forward_speed * delta / WHEEL_RADIUS)
-	# The driver is considered incapacitated after a sustained full rollover.
-	if global_basis.y.dot(Vector3.UP) < -0.25:
+		wheel.rotate_object_local(Vector3.UP, linear_velocity.x * delta / WHEEL_RADIUS)
+
+	if upright_amount < -0.55:
 		inverted_time += delta
 	else:
-		inverted_time = maxf(0.0, inverted_time - delta * 2.0)
-	if inverted_time >= 1.15:
+		inverted_time = maxf(0.0, inverted_time - delta * 2.5)
+	if inverted_time >= 1.0:
 		death_sent = true
 		died.emit("ROLLOVER")
 
@@ -62,38 +76,39 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(camera_rig):
 		return
 	var target := global_position + Vector3(0.0, 0.9, 0.0)
-	target.x += clampf(linear_velocity.x * 0.22, -1.0, 5.0)
-	target.y += clampf(linear_velocity.y * 0.12, -0.6, 1.8)
-	camera_target = camera_target.lerp(target, minf(delta * 3.5, 1.0))
+	target.x += clampf(linear_velocity.x * 0.2, -1.0, 4.0)
+	target.y += clampf(linear_velocity.y * 0.1, -0.5, 1.2)
+	camera_target = camera_target.lerp(target, minf(delta * 3.2, 1.0))
 	camera_rig.global_position = camera_target
 	camera_rig.global_basis = Basis.IDENTITY
 
 
 func _apply_suspension() -> void:
 	var space_state := get_world_3d().direct_space_state
-	var spring_strength := 92.0 + suspension_level * 14.0
+	var spring_strength := SPRING_STIFFNESS + suspension_level * 12.0
 	for i in range(wheel_anchors.size()):
-		var ray_start := to_global(wheel_anchors[i])
+		var anchor := wheel_anchors[i]
+		var ray_start := to_global(anchor)
 		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_start + Vector3.DOWN * SUSPENSION_MAX_LENGTH)
 		query.exclude = [get_rid()]
 		var hit := space_state.intersect_ray(query)
 		if hit.is_empty():
-			wheel_nodes[i].position.y = wheel_anchors[i].y - SUSPENSION_MAX_LENGTH + WHEEL_RADIUS
+			wheel_nodes[i].position = anchor + Vector3.DOWN * SUSPENSION_REST_LENGTH
 			continue
 		var distance := ray_start.distance_to(hit.position)
 		var compression := SUSPENSION_REST_LENGTH - distance
 		var offset := ray_start - global_position
 		var point_velocity := linear_velocity + angular_velocity.cross(offset)
-		var force := clampf(compression * spring_strength - point_velocity.dot(Vector3.UP) * 8.5, 0.0, 190.0)
+		var force := clampf(compression * spring_strength - point_velocity.dot(Vector3.UP) * SPRING_DAMPING, 0.0, 230.0)
 		apply_force(Vector3.UP * force, offset)
-		wheel_nodes[i].position.y = to_local(hit.position).y + WHEEL_RADIUS
+		wheel_nodes[i].position = to_local(hit.position) + Vector3.UP * WHEEL_RADIUS
 
 
 func _has_ground_contact() -> bool:
 	var space_state := get_world_3d().direct_space_state
 	for anchor in wheel_anchors:
 		var start := to_global(anchor)
-		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * SUSPENSION_MAX_LENGTH)
+		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * (SUSPENSION_MAX_LENGTH + 0.12))
 		query.exclude = [get_rid()]
 		if not space_state.intersect_ray(query).is_empty():
 			return true
@@ -141,11 +156,11 @@ func _build_vehicle() -> void:
 			wheel_mesh.top_radius = WHEEL_RADIUS
 			wheel_mesh.bottom_radius = WHEEL_RADIUS
 			wheel_mesh.height = 0.28
-			wheel_mesh.radial_segments = 20
+			wheel_mesh.radial_segments = 24
 			wheel.mesh = wheel_mesh
 			wheel.material_override = wheel_material
 			wheel.rotation.x = PI / 2.0
-			wheel.position = Vector3(x, anchor.y - SUSPENSION_REST_LENGTH + WHEEL_RADIUS, z)
+			wheel.position = anchor + Vector3.DOWN * SUSPENSION_REST_LENGTH
 			add_child(wheel)
 			wheel_nodes.append(wheel)
 	camera_rig = Node3D.new()
