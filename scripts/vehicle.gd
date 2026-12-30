@@ -2,11 +2,11 @@ extends RigidBody3D
 
 signal died(reason: String)
 
-const WHEEL_RADIUS := 0.43
-const SUSPENSION_REST_LENGTH := 0.68
-const SUSPENSION_MAX_LENGTH := 1.05
-const SPRING_STIFFNESS := 125.0
-const SPRING_DAMPING := 13.0
+const WHEEL_RADIUS := 0.48
+const SUSPENSION_REST_LENGTH := 0.62
+const SUSPENSION_MAX_LENGTH := 1.18
+const SPRING_STIFFNESS := 105.0
+const SPRING_DAMPING := 15.0
 
 var wheel_nodes: Array[MeshInstance3D] = []
 var wheel_anchors: Array[Vector3] = []
@@ -24,7 +24,7 @@ func _ready() -> void:
 	mass = 1.4
 	gravity_scale = 1.0
 	linear_damp = 0.08
-	angular_damp = 3.0
+	angular_damp = 2.2
 	continuous_cd = true
 	can_sleep = false
 	axis_lock_linear_z = true
@@ -48,7 +48,7 @@ func _physics_process(delta: float) -> void:
 
 	# Ground drive changes forward speed. In the air, gas/brake only rotate the car.
 	if grounded and upright:
-		var drive_force := drive * (34.0 + engine_level * 4.0)
+		var drive_force := drive * (34.0 + engine_level * 4.0) * (1.0 + tire_level * 0.055)
 		var max_speed := 24.0 + engine_level * 1.5
 		if absf(linear_velocity.x) > max_speed and signf(linear_velocity.x) == signf(drive):
 			drive_force *= 0.18
@@ -94,7 +94,7 @@ func _apply_suspension() -> void:
 		query.exclude = [get_rid()]
 		var hit := space_state.intersect_ray(query)
 		if hit.is_empty():
-			wheel_nodes[i].position = anchor + Vector3.DOWN * SUSPENSION_REST_LENGTH
+			wheel_nodes[i].position = wheel_nodes[i].position.lerp(anchor + Vector3.DOWN * SUSPENSION_REST_LENGTH, 0.35)
 			continue
 		var distance := ray_start.distance_to(hit.position)
 		var compression := SUSPENSION_REST_LENGTH - distance
@@ -105,7 +105,8 @@ func _apply_suspension() -> void:
 		if compression > 0.0:
 			var force := clampf(compression * spring_strength - point_velocity.dot(normal) * SPRING_DAMPING, 0.0, 190.0)
 			apply_force(normal * force, offset)
-		wheel_nodes[i].position = to_local(hit.position) + normal * WHEEL_RADIUS
+		var target_position := to_local(hit.position) + normal * WHEEL_RADIUS
+		wheel_nodes[i].position = wheel_nodes[i].position.lerp(target_position, 0.72)
 
 
 func _has_ground_contact() -> bool:
@@ -159,8 +160,8 @@ func _build_vehicle() -> void:
 			var wheel_mesh := CylinderMesh.new()
 			wheel_mesh.top_radius = WHEEL_RADIUS
 			wheel_mesh.bottom_radius = WHEEL_RADIUS
-			wheel_mesh.height = 0.28
-			wheel_mesh.radial_segments = 24
+			wheel_mesh.height = 0.38
+			wheel_mesh.radial_segments = 32
 			wheel.mesh = wheel_mesh
 			wheel.material_override = wheel_material
 			wheel.rotation.x = PI / 2.0
