@@ -68,6 +68,7 @@ func _process(delta: float) -> void:
 	run_distance = maxf(0.0, vehicle.global_position.x)
 	fuel = maxf(0.0, fuel - delta * (1.0 + run_distance / 5000.0))
 	_generate_until(vehicle.global_position.x + GENERATE_AHEAD)
+	_collect_nearby_pickups()
 	_cleanup_terrain(vehicle.global_position.x - KEEP_BEHIND)
 	_update_hud()
 	if run_distance >= checkpoint_next:
@@ -99,22 +100,33 @@ func _setup_environment() -> void:
 
 func _generate_until(target_x: float) -> void:
 	while next_x < target_x:
-		var difficulty := 1.0 + minf(maxf(next_x, 0.0) / 1600.0, 3.0)
-		if next_x < 50.0:
+		# Build longer, readable hill sections instead of noisy 10 m slope flips.
+		# The amplitude grows with distance, so later climbs demand engine and tire upgrades.
+		var difficulty := clampf(maxf(next_x, 0.0) / 1800.0, 0.0, 1.0)
+		if next_x < 70.0:
 			terrain_slope = 0.0
 		else:
-			terrain_slope = clampf(terrain_slope + rng.randf_range(-0.30, 0.30) * difficulty, -0.43 * difficulty, 0.43 * difficulty)
-			if rng.randf() < 0.28:
-				terrain_slope *= -rng.randf_range(0.45, 1.0)
+			var hill_wave := sin(next_x / (76.0 - difficulty * 18.0))
+			var rough_wave := sin(next_x / 21.0) * 0.10
+			var variation := rng.randf_range(-0.09, 0.09)
+			var climb_amplitude := 0.24 + difficulty * 0.67
+			var target_slope := hill_wave * climb_amplitude + rough_wave + variation
+			# Add occasional sustained steep faces, with gentler recovery valleys.
+			var hill_phase := fposmod(next_x, 310.0)
+			if hill_phase > 115.0 and hill_phase < 185.0:
+				target_slope += 0.18 + difficulty * 0.20
+			elif hill_phase > 220.0 and hill_phase < 275.0:
+				target_slope -= 0.12
+			terrain_slope = lerpf(terrain_slope, target_slope, 0.38)
+			terrain_slope = clampf(terrain_slope, -0.58 - difficulty * 0.20, 0.58 + difficulty * 0.42)
 		var rise := terrain_slope * SEGMENT_LENGTH
-		rise = clampf(rise, -4.8 * difficulty, 4.8 * difficulty)
-		var next_y := clampf(terrain_y + rise, -4.0, 36.0 + next_x * 0.035)
+		var next_y := clampf(terrain_y + rise, -5.0, 42.0 + next_x * 0.045)
 		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
-		if next_x > 55.0 and rng.randf() < 0.78:
+		if next_x > 55.0 and rng.randf() < 0.88:
 			var coin_x := next_x + rng.randf_range(2.0, 8.0)
 			var coin_y := lerpf(terrain_y, next_y, (coin_x - next_x) / SEGMENT_LENGTH) + rng.randf_range(1.05, 1.65)
 			_spawn_pickup(coin_x, coin_y, "coin")
-		if next_x > 80.0 and rng.randf() < 0.055:
+		if next_x > 80.0 and rng.randf() < 0.075:
 			var fuel_x := next_x + 5.0
 			var fuel_y := lerpf(terrain_y, next_y, 0.5) + 1.15
 			_spawn_pickup(fuel_x, fuel_y, "fuel")
@@ -245,6 +257,15 @@ func _reach_checkpoint() -> void:
 	_save_game()
 	status_label.text = "CHECKPOINT! +%d COINS" % (checkpoint_bonus - 10)
 
+
+func _collect_nearby_pickups() -> void:
+	# Fallback proximity collection keeps pickups reliable even if a fast-moving
+	# vehicle crosses an Area3D between physics overlap updates.
+	for pickup in pickup_root.get_children():
+		if not is_instance_valid(pickup) or pickup.is_queued_for_deletion():
+			continue
+		if vehicle.global_position.distance_to(pickup.global_position) <= 2.0:
+			pickup.collect()
 
 func _on_pickup_collected(kind: String) -> void:
 	if not run_active:
