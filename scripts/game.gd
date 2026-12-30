@@ -66,7 +66,15 @@ func _process(delta: float) -> void:
 	if not run_active or not is_instance_valid(vehicle):
 		return
 	run_distance = maxf(0.0, vehicle.global_position.x)
-	fuel = maxf(0.0, fuel - delta * (1.0 + run_distance / 5000.0))
+	var throttle := Input.get_action_strength("accelerate")
+	var uphill_grade := 0.0
+	if is_instance_valid(vehicle) and vehicle.grounded_wheels > 0:
+		var ground_normal: Vector3 = vehicle.last_ground_normal.normalized()
+		uphill_grade = clampf(-ground_normal.x / maxf(ground_normal.y, 0.25), 0.0, 1.8)
+	# Cruising costs little; throttle, wheelspin and steep uphill load consume more.
+	var fuel_load := 0.32 + throttle * (0.72 + uphill_grade * 1.65 + vehicle.slip_amount * 0.55)
+	var distance_factor := 1.0 + run_distance / 6500.0
+	fuel = maxf(0.0, fuel - delta * fuel_load * distance_factor)
 	_generate_until(vehicle.global_position.x + GENERATE_AHEAD)
 	_collect_nearby_pickups()
 	_cleanup_terrain(vehicle.global_position.x - KEEP_BEHIND)
@@ -100,25 +108,31 @@ func _setup_environment() -> void:
 
 func _generate_until(target_x: float) -> void:
 	while next_x < target_x:
-		# Build longer, readable hill sections instead of noisy 10 m slope flips.
-		# The amplitude grows with distance, so later climbs demand engine and tire upgrades.
-		var difficulty := clampf(maxf(next_x, 0.0) / 1800.0, 0.0, 1.0)
+		# Layered terrain: broad hills, short bumps, nested dips and occasional
+		# sharp crests. The profile keeps changing so the route is not one long climb.
+		var difficulty := clampf(maxf(next_x, 0.0) / 1500.0, 0.0, 1.0)
 		if next_x < 70.0:
 			terrain_slope = 0.0
 		else:
-			var hill_wave := sin(next_x / (76.0 - difficulty * 18.0))
-			var rough_wave := sin(next_x / 21.0) * 0.10
-			var variation := rng.randf_range(-0.09, 0.09)
-			var climb_amplitude := 0.24 + difficulty * 0.67
-			var target_slope := hill_wave * climb_amplitude + rough_wave + variation
-			# Add occasional sustained steep faces, with gentler recovery valleys.
-			var hill_phase := fposmod(next_x, 310.0)
-			if hill_phase > 115.0 and hill_phase < 185.0:
-				target_slope += 0.18 + difficulty * 0.20
-			elif hill_phase > 220.0 and hill_phase < 275.0:
-				target_slope -= 0.12
-			terrain_slope = lerpf(terrain_slope, target_slope, 0.38)
-			terrain_slope = clampf(terrain_slope, -0.58 - difficulty * 0.20, 0.58 + difficulty * 0.42)
+			var broad := sin(next_x / (48.0 - difficulty * 9.0)) * (0.34 + difficulty * 0.24)
+			var medium := sin(next_x / (15.0 - difficulty * 2.0) + 0.8) * (0.18 + difficulty * 0.12)
+			var bumps := sin(next_x / 6.8 + 1.4) * (0.08 + difficulty * 0.07)
+			var target_slope := broad + medium + bumps + rng.randf_range(-0.045, 0.045)
+			# A repeating challenge sequence: steep climb, sharp crest, deep valley,
+			# then a steep downhill and closely spaced rolling bumps.
+			var section := fposmod(next_x, 420.0)
+			if section > 55.0 and section < 125.0:
+				target_slope += 0.20 + difficulty * 0.22
+			elif section > 125.0 and section < 155.0:
+				target_slope -= 0.28 + difficulty * 0.12
+			elif section > 155.0 and section < 215.0:
+				target_slope -= 0.18 + difficulty * 0.12
+			elif section > 215.0 and section < 260.0:
+				target_slope += 0.26 + difficulty * 0.18
+			elif section > 300.0 and section < 365.0:
+				target_slope += sin((section - 300.0) / 7.0) * (0.20 + difficulty * 0.12)
+			terrain_slope = lerpf(terrain_slope, target_slope, 0.72)
+			terrain_slope = clampf(terrain_slope, -0.78 - difficulty * 0.20, 0.78 + difficulty * 0.42)
 		var rise := terrain_slope * SEGMENT_LENGTH
 		var next_y := clampf(terrain_y + rise, -5.0, 42.0 + next_x * 0.045)
 		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
@@ -126,7 +140,7 @@ func _generate_until(target_x: float) -> void:
 			var coin_x := next_x + rng.randf_range(2.0, 8.0)
 			var coin_y := lerpf(terrain_y, next_y, (coin_x - next_x) / SEGMENT_LENGTH) + rng.randf_range(1.05, 1.65)
 			_spawn_pickup(coin_x, coin_y, "coin")
-		if next_x > 80.0 and rng.randf() < 0.075:
+		if next_x > 100.0 and rng.randf() < 0.018:
 			var fuel_x := next_x + 5.0
 			var fuel_y := lerpf(terrain_y, next_y, 0.5) + 1.15
 			_spawn_pickup(fuel_x, fuel_y, "fuel")
