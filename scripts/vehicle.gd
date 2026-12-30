@@ -40,7 +40,10 @@ func _physics_process(delta: float) -> void:
 	apply_central_force(Vector3(drive_force, 0.0, 0.0))
 	_apply_suspension()
 	var grounded := _has_ground_contact()
-	apply_torque(Vector3(0.0, 0.0, -tilt * (2.2 if grounded else 9.0)))
+	# Stronger pitch authority and angular damping make the balance keys responsive.
+	var balance_strength := 18.0 if grounded else 25.0
+	var pitch_damping := 5.5 if grounded else 2.2
+	apply_torque(Vector3(0.0, 0.0, -tilt * balance_strength - angular_velocity.z * pitch_damping))
 	if absf(angular_velocity.z) > 5.0:
 		angular_velocity.z = signf(angular_velocity.z) * 5.0
 	for wheel in wheel_nodes:
