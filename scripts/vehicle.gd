@@ -7,6 +7,7 @@ const SPRING_STIFFNESS := 92.0
 const SPRING_DAMPING := 8.5
 
 var wheel_nodes: Array[MeshInstance3D] = []
+var body_visual: MeshInstance3D
 var wheel_anchors: Array[Vector3] = []
 var camera_rig: Node3D
 var camera: Camera3D
