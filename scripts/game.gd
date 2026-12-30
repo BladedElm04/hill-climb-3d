@@ -12,7 +12,9 @@ var terrain_root: Node3D
 var pickup_root: Node3D
 var distance_label: Label
 var speed_label: Label
+var rpm_label: Label
 var fuel_bar: ProgressBar
+var turbo_bar: ProgressBar
 var coins_label: Label
 var checkpoint_label: Label
 var status_label: Label
@@ -136,10 +138,14 @@ func _generate_until(target_x: float) -> void:
 		var rise := terrain_slope * SEGMENT_LENGTH
 		var next_y := clampf(terrain_y + rise, -5.0, 42.0 + next_x * 0.045)
 		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
-		if next_x > 55.0 and rng.randf() < 0.88:
-			var coin_x := next_x + rng.randf_range(2.0, 8.0)
-			var coin_y := lerpf(terrain_y, next_y, (coin_x - next_x) / SEGMENT_LENGTH) + rng.randf_range(1.05, 1.65)
+		# Coins are sparse rewards placed around demanding climbs and crests,
+		# rather than a continuous trail across every easy section.
+		if next_x > 90.0 and terrain_slope > 0.34 and rng.randf() < 0.16:
+			var coin_x: float = next_x + rng.randf_range(4.0, 7.0)
+			var coin_y: float = lerpf(terrain_y, next_y, (coin_x - next_x) / SEGMENT_LENGTH) + 1.45
 			_spawn_pickup(coin_x, coin_y, "coin")
+			if rng.randf() < 0.45:
+				_spawn_pickup(coin_x + 2.0, coin_y + 0.18, "coin")
 		if next_x > 100.0 and rng.randf() < 0.018:
 			var fuel_x := next_x + 5.0
 			var fuel_y := lerpf(terrain_y, next_y, 0.5) + 1.15
@@ -227,6 +233,16 @@ func _setup_hud() -> void:
 	panel.add_child(column)
 	distance_label = _make_label(column, "DISTANCE  0000 m", 19)
 	speed_label = _make_label(column, "SPEED  000 km/h", 15)
+	rpm_label = _make_label(column, "RPM  0900", 14)
+	var turbo_row := HBoxContainer.new()
+	column.add_child(turbo_row)
+	_make_label(turbo_row, "TURBO", 14)
+	turbo_bar = ProgressBar.new()
+	turbo_bar.custom_minimum_size = Vector2(155, 16)
+	turbo_bar.max_value = 100.0
+	turbo_bar.value = 0.0
+	turbo_bar.show_percentage = false
+	turbo_row.add_child(turbo_bar)
 	coins_label = _make_label(column, "COINS  0", 15)
 	var fuel_row := HBoxContainer.new()
 	column.add_child(fuel_row)
@@ -258,6 +274,8 @@ func _make_label(parent: Node, value: String, size: int) -> Label:
 func _update_hud() -> void:
 	distance_label.text = "DISTANCE  %04d m" % int(run_distance)
 	speed_label.text = "SPEED  %03d km/h" % int(vehicle.linear_velocity.length() * 3.6)
+	rpm_label.text = "RPM  %04d" % int(vehicle.engine_rpm)
+	turbo_bar.value = vehicle.turbo_charge
 	coins_label.text = "COINS  %d  (+%d)" % [coins, run_coins]
 	fuel_bar.value = fuel
 	checkpoint_label.text = "NEXT CHECKPOINT  %d m" % int(checkpoint_next)
