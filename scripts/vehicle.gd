@@ -8,7 +8,7 @@ const SUSPENSION_MAX_LENGTH := 1.18
 const SPRING_STIFFNESS := 105.0
 const SPRING_DAMPING := 15.0
 
-var wheel_nodes: Array[MeshInstance3D] = []
+var wheel_nodes: Array[Node3D] = []
 var wheel_anchors: Array[Vector3] = []
 var camera_rig: Node3D
 var camera_target := Vector3.ZERO
@@ -73,16 +73,16 @@ func _physics_process(delta: float) -> void:
 
 	# Air controls only change pitch. Ground braking is ordinary tire braking.
 	if not grounded:
-		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 25.0 - angular_velocity.z * 1.7))
+		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 7.0 - angular_velocity.z * 3.5))
 	else:
 		if brake > 0.01:
 			var tangent_velocity := linear_velocity.slide(last_ground_normal)
 			apply_central_force(-tangent_velocity * (mass * (2.0 + tire_level * 0.15)))
 		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 3.2))
-	angular_velocity.z = clampf(angular_velocity.z, -4.0, 4.0)
+	angular_velocity.z = clampf(angular_velocity.z, -2.2, 2.2)
 
 	for i in range(wheel_nodes.size()):
-		wheel_nodes[i].rotation = Vector3(PI / 2.0, 0.0, wheel_spin[i])
+		wheel_nodes[i].rotation.z = wheel_spin[i]
 
 	if upright_amount < -0.55:
 		inverted_time += delta
@@ -184,6 +184,9 @@ func _build_vehicle() -> void:
 		for z in [-0.68, 0.68]:
 			var anchor := Vector3(x, -0.08, z)
 			wheel_anchors.append(anchor)
+			var wheel_pivot := Node3D.new()
+			wheel_pivot.position = anchor + Vector3.DOWN * SUSPENSION_REST_LENGTH
+			add_child(wheel_pivot)
 			var wheel := MeshInstance3D.new()
 			var wheel_mesh := CylinderMesh.new()
 			wheel_mesh.top_radius = WHEEL_RADIUS
@@ -192,10 +195,11 @@ func _build_vehicle() -> void:
 			wheel_mesh.radial_segments = 32
 			wheel.mesh = wheel_mesh
 			wheel.material_override = wheel_material
+			# Keep the cylinder's axle on the vehicle's Z axis. The pivot spins
+			# around that axle without changing the mesh's wheel orientation.
 			wheel.rotation.x = PI / 2.0
-			wheel.position = anchor + Vector3.DOWN * SUSPENSION_REST_LENGTH
-			add_child(wheel)
-			wheel_nodes.append(wheel)
+			wheel_pivot.add_child(wheel)
+			wheel_nodes.append(wheel_pivot)
 	camera_rig = Node3D.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
