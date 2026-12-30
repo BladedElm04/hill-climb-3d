@@ -4,6 +4,7 @@ signal collected(kind: String)
 var kind := "coin"
 var visual: MeshInstance3D
 var spin := 0.0
+var already_collected := false
 
 
 func _ready() -> void:
@@ -48,5 +49,12 @@ func _process(delta: float) -> void:
 
 func _on_body_entered(body: Node3D) -> void:
 	if body.name == "PlayerVehicle":
-		collected.emit(kind)
-		queue_free()
+		collect()
+
+
+func collect() -> void:
+	if already_collected:
+		return
+	already_collected = true
+	collected.emit(kind)
+	queue_free()
