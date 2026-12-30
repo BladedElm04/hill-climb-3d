@@ -59,9 +59,12 @@ func _physics_process(delta: float) -> void:
 	engine_rpm = clampf(900.0 + absf(linear_velocity.x) * 310.0 + absf(drive) * 2200.0 + slip_amount * 1800.0, 900.0, 8500.0)
 	if throttle > 0.65 and turbo_charge < 100.0:
 		turbo_charge = minf(100.0, turbo_charge + delta * (10.0 + absf(linear_velocity.x) * 0.8))
-	turbo_active = throttle > 0.65 and turbo_charge >= 99.0
+	if not turbo_active and throttle > 0.65 and turbo_charge >= 99.0:
+		turbo_active = true
 	if turbo_active:
 		turbo_charge = maxf(0.0, turbo_charge - delta * 38.0)
+		if turbo_charge <= 0.0:
+			turbo_active = false
 	var upright_amount := global_basis.y.dot(Vector3.UP)
 	var upright := upright_amount > 0.1
 
