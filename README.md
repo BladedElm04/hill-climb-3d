@@ -16,8 +16,8 @@ An original 3D off-road hill-climbing game prototype made with Godot 4.
 ## Controls
 - W / Up: accelerate
 - S / Down: brake / reverse
-- A / Left and D / Right: balance the vehicle in the air
-- Android: on-screen gas, brake and balance buttons
+- In the air, W / Up and S / Down control vehicle pitch (nose up / nose down)
+- Android: on-screen gas and brake buttons
 
 ## Requirements and run
 - Godot Engine 4.3 or newer.
