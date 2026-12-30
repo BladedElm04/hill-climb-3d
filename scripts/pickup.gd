@@ -11,7 +11,7 @@ func _ready() -> void:
 	collision_mask = 1
 	var shape := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
-	sphere.radius = 0.85 if kind == "coin" else 1.05
+	sphere.radius = 1.25 if kind == "coin" else 1.45
 	shape.shape = sphere
 	add_child(shape)
 	visual = MeshInstance3D.new()
