@@ -100,9 +100,9 @@ func _setup_environment() -> void:
 func _generate_until(target_x: float) -> void:
 	while next_x < target_x:
 		var difficulty := 1.0 + minf(next_x / 1800.0, 2.8)
-		terrain_slope = clampf(terrain_slope + rng.randf_range(-0.19, 0.19) * difficulty, -0.48 * difficulty, 0.48 * difficulty)
-		if rng.randf() < 0.18:
-			terrain_slope *= -rng.randf_range(0.25, 0.7)
+		terrain_slope = clampf(terrain_slope + rng.randf_range(-0.27, 0.27) * difficulty, -0.48 * difficulty, 0.48 * difficulty)
+		if rng.randf() < 0.24:
+			terrain_slope *= -rng.randf_range(0.35, 0.85)
 		var rise := terrain_slope * SEGMENT_LENGTH
 		rise = clampf(rise, -4.2 * difficulty, 4.2 * difficulty)
 		var next_y := clampf(terrain_y + rise, -4.0, 36.0 + next_x * 0.035)
