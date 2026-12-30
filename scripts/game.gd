@@ -99,12 +99,12 @@ func _setup_environment() -> void:
 
 func _generate_until(target_x: float) -> void:
 	while next_x < target_x:
-		var difficulty := 1.0 + minf(next_x / 1800.0, 2.8)
-		terrain_slope = clampf(terrain_slope + rng.randf_range(-0.27, 0.27) * difficulty, -0.48 * difficulty, 0.48 * difficulty)
-		if rng.randf() < 0.24:
-			terrain_slope *= -rng.randf_range(0.35, 0.85)
+		var difficulty := 1.0 + minf(maxf(next_x, 0.0) / 1600.0, 3.0)
+		terrain_slope = clampf(terrain_slope + rng.randf_range(-0.30, 0.30) * difficulty, -0.43 * difficulty, 0.43 * difficulty)
+		if rng.randf() < 0.28:
+			terrain_slope *= -rng.randf_range(0.45, 1.0)
 		var rise := terrain_slope * SEGMENT_LENGTH
-		rise = clampf(rise, -4.2 * difficulty, 4.2 * difficulty)
+		rise = clampf(rise, -4.8 * difficulty, 4.8 * difficulty)
 		var next_y := clampf(terrain_y + rise, -4.0, 36.0 + next_x * 0.035)
 		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		if next_x > 5.0 and rng.randf() < 0.78:
@@ -178,6 +178,7 @@ func _apply_upgrades() -> void:
 	vehicle.engine_level = upgrades.engine
 	vehicle.suspension_level = upgrades.suspension
 	vehicle.tire_level = upgrades.tires
+	vehicle.angular_damp = maxf(1.2, 2.2 - upgrades.tires * 0.12)
 
 
 func _setup_hud() -> void:
