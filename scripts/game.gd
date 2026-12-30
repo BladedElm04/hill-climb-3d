@@ -72,8 +72,8 @@ func _process(delta: float) -> void:
 		var ground_normal: Vector3 = vehicle.last_ground_normal.normalized()
 		uphill_grade = clampf(-ground_normal.x / maxf(ground_normal.y, 0.25), 0.0, 1.8)
 	# Cruising costs little; throttle, wheelspin and steep uphill load consume more.
-	var fuel_load := 0.32 + throttle * (0.72 + uphill_grade * 1.65 + vehicle.slip_amount * 0.55)
-	var distance_factor := 1.0 + run_distance / 6500.0
+	var fuel_load: float = 0.32 + throttle * (0.72 + uphill_grade * 1.65 + vehicle.slip_amount * 0.55)
+	var distance_factor: float = 1.0 + run_distance / 6500.0
 	fuel = maxf(0.0, fuel - delta * fuel_load * distance_factor)
 	_generate_until(vehicle.global_position.x + GENERATE_AHEAD)
 	_collect_nearby_pickups()
