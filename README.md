@@ -22,6 +22,7 @@ An original 3D off-road hill-climbing game prototype made with Godot 4.
 ## Requirements and run
 - Godot Engine 4.3 or newer.
 - Compatibility renderer is selected for broad PC and Android support.
+- Procedural ground uses continuous world-scale UVs, a blended dirt/grass trail, and a generated tangent-space detail normal map.
 - Import this repository in Godot Project Manager and open `project.godot`.
 - Press F6 or F5 to run.
 
