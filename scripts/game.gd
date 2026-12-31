@@ -83,14 +83,11 @@ func _ready() -> void:
 	segment_material.uv1_triplanar = true
 	segment_material.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	segment_material.roughness = 1.0
-	# Each material uses one continuous grass-to-dirt texture across the full
-	# 12 m terrain width. Different versions provide naturally varied trail widths.
-	for width_index: int in range(10):
-		var trail_width: float = 4.5 + float(width_index) * 0.5
-		var terrain_material: StandardMaterial3D = StandardMaterial3D.new()
-		terrain_material.albedo_texture = _build_terrain_texture(trail_width)
-		terrain_material.roughness = 1.0
-		terrain_materials.append(terrain_material)
+	# The road stays wide enough for both axles, while its edges vary gently.
+	# Each material uses a high-resolution albedo and generated normal map.
+	for width_index: int in range(6):
+		var trail_width: float = 6.5 + float(width_index) * 0.5
+		terrain_materials.append(_build_terrain_material(trail_width))
 	grass_tuft_material = StandardMaterial3D.new()
 	grass_tuft_material.albedo_color = Color(0.25, 0.36, 0.16)
 	grass_tuft_material.roughness = 1.0
@@ -497,11 +494,11 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	# One texture covers the entire terrain slab: dirt in the middle, grass at
 	# both sides, with irregular blended edges and no overlapping surfaces.
 	if trail_width_change_countdown <= 0:
-		trail_width_target = rng.randf_range(4.5, 9.0)
+		trail_width_target = rng.randf_range(6.5, 9.0)
 		trail_width_change_countdown = rng.randi_range(3, 7)
 	trail_width_current = lerpf(trail_width_current, trail_width_target, 0.34)
 	trail_width_change_countdown -= 1
-	var terrain_material_index: int = clampi(roundi((trail_width_current - 4.5) / 0.5), 0, terrain_materials.size() - 1)
+	var terrain_material_index: int = clampi(roundi((trail_width_current - 6.5) / 0.5), 0, terrain_materials.size() - 1)
 	visual.material_override = terrain_materials[terrain_material_index]
 	segment.add_child(visual)
 
@@ -559,28 +556,38 @@ func _build_dirt_texture() -> ImageTexture:
 
 func _build_terrain_texture(trail_width: float) -> ImageTexture:
 	# Texture coordinates span the whole top face of a 10 x 12 m terrain slab.
-	# X runs along the road; Y runs from the left grass shoulder to the right.
-	var image: Image = Image.create(256, 128, false, Image.FORMAT_RGBA8)
+	# X runs along the road;func _build_terrain_material(trail_width: float) -> StandardMaterial3D:
+	const texture_width: int = 1024
+	const texture_height: int = 512
+	var albedo_image: Image = Image.create(texture_width, texture_height, false, Image.FORMAT_RGBA8)
+	var height_image: Image = Image.create(texture_width, texture_height, false, Image.FORMAT_RF)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(texture_width * texture_height)
 	var texture_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	texture_rng.seed = 194725 + int(roundi(trail_width * 100.0))
 	var half_trail: float = trail_width / 24.0
-	for x: int in range(256):
-		var center_offset: float = texture_rng.randf_range(-0.018, 0.018)
-		var edge_variation: float = texture_rng.randf_range(-0.018, 0.018)
-		for y: int in range(128):
-			var lateral: float = (float(y) / 127.0) - 0.5
+	for x: int in range(texture_width):
+		var center_offset: float = texture_rng.randf_range(-0.004, 0.004)
+		var edge_variation: float = texture_rng.randf_range(-0.008, 0.008)
+		for y: int in range(texture_height):
+			var lateral: float = (float(y) / float(texture_height - 1)) - 0.5
 			var distance_from_center: float = absf(lateral - center_offset)
 			var local_half_trail: float = half_trail + edge_variation
-			var blend: float = smoothstep(local_half_trail - 0.018, local_half_trail + 0.025, distance_from_center)
-			var grain: float = texture_rng.randf()
-			var dirt_variation: float = texture_rng.randf_range(-0.035, 0.035)
+			var blend: float = smoothstep(local_half_trail - 0.012, local_half_trail + 0.018, distance_from_center)
+			var fine_noise: float = texture_rng.randf()
+			var coarse_noise: float = texture_rng.randf()
+			var dirt_variation: float = texture_rng.randf_range(-0.045, 0.045)
 			var grass_variation: float = texture_rng.randf_range(-0.035, 0.035)
 			var dirt_color: Color = Color(0.34, 0.255, 0.18)
 			var grass_color: Color = Color(0.19, 0.255, 0.13)
-			if grain > 0.975:
-				dirt_color = Color(0.20, 0.155, 0.115)
-			elif grain < 0.035:
-				dirt_color = Color(0.43, 0.335, 0.245)
+			if fine_noise > 0.988:
+				dirt_color = Color(0.17, 0.13, 0.095)
+			elif fine_noise < 0.018:
+				dirt_color = Color(0.46, 0.36, 0.26)
+			if coarse_noise > 0.94:
+				dirt_color = dirt_color.darkened(0.12)
+			elif coarse_noise < 0.06:
+				dirt_color = dirt_color.lightened(0.10)
 			dirt_color = Color(
 				clampf(dirt_color.r + dirt_variation, 0.0, 1.0),
 				clampf(dirt_color.g + dirt_variation, 0.0, 1.0),
@@ -591,13 +598,35 @@ func _build_terrain_texture(trail_width: float) -> ImageTexture:
 				clampf(grass_color.g + grass_variation, 0.0, 1.0),
 				clampf(grass_color.b + grass_variation * 0.7, 0.0, 1.0)
 			)
-			image.set_pixel(x, y, dirt_color.lerp(grass_color, blend))
-	return ImageTexture.create_from_image(image)
-
-
-func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
-	var tuft_count: int = rng.randi_range(1, 2)
-	for tuft_index: int in range(tuft_count):
+			albedo_image.set_pixel(x, y, dirt_color.lerp(grass_color, blend))
+			var height_noise: float = (fine_noise - 0.5) * 0.012
+			var gravel_shape: float = 0.0
+			if blend < 0.5:
+				gravel_shape = (coarse_noise - 0.5) * 0.018
+			else:
+				gravel_shape = (coarse_noise - 0.5) * 0.006
+			heights[x * texture_height + y] = height_noise + gravel_shape
+	# Convert the fine height field into a tangent-space normal map. This adds
+	# small stones, compacted dirt and grass-fiber relief without extra geometry.
+	var normal_image: Image = Image.create(texture_width, texture_height, false, Image.FORMAT_RGBA8)
+	for x: int in range(texture_width):
+		var left_x: int = maxi(x - 1, 0)
+		var right_x: int = mini(x + 1, texture_width - 1)
+		for y: int in range(texture_height):
+			var down_y: int = maxi(y - 1, 0)
+			var up_y: int = mini(y + 1, texture_height - 1)
+			var dx: float = (heights[right_x * texture_height + y] - heights[left_x * texture_height + y]) * 18.0
+			var dy: float = (heights[x * texture_height + up_y] - heights[x * texture_height + down_y]) * 18.0
+			var normal: Vector3 = Vector3(-dx, -dy, 1.0).normalized()
+			normal_image.set_pixel(x, y, Color(normal.x * 0.5 + 0.5, normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5, 1.0))
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_texture = ImageTexture.create_from_image(albedo_image)
+	material.normal_enabled = true
+	material.normal_texture = ImageTexture.create_from_image(normal_image)
+	material.normal_scale = 0.55
+	material.roughness = 1.0
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return materialt_count):
 		var tuft_root: Node3D = Node3D.new()
 		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.42, segment_length * 0.42), 0.08, side * rng.randf_range(4.65, 5.75))
 		parent.add_child(tuft_root)
