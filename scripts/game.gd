@@ -9,6 +9,10 @@ const CHECKPOINT_DISTANCE := 500.0
 # Enable temporarily to replay the same procedural terrain and pickup layout.
 const PHYSICS_TEST_MODE: bool = false
 const PHYSICS_TEST_SEED: int = 20261231
+const SOFT_BRIDGE_INTERVAL: float = 840.0
+const SOFT_BRIDGE_START: float = 260.0
+const SOFT_BRIDGE_END: float = 300.0
+const SOFT_BRIDGE_PLANK_COUNT: int = 12
 
 var vehicle: RigidBody3D
 var terrain_root: Node3D
@@ -45,6 +49,12 @@ var upgrades := {"engine": 0, "suspension": 0, "tires": 0, "fuel": 0}
 var upgrade_costs := {"engine": 100, "suspension": 100, "tires": 100, "fuel": 100}
 var upgrade_labels := {}
 var touch_layer: CanvasLayer
+var surface_hazards: Array[Dictionary] = []
+var soft_bridge_planks: Array[Dictionary] = []
+var mud_material: StandardMaterial3D
+var water_material: StandardMaterial3D
+var bridge_material: StandardMaterial3D
+var rock_material: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -59,6 +69,19 @@ func _ready() -> void:
 	segment_material = StandardMaterial3D.new()
 	segment_material.albedo_color = Color(0.43, 0.34, 0.23)
 	segment_material.roughness = 1.0
+	mud_material = StandardMaterial3D.new()
+	mud_material.albedo_color = Color(0.19, 0.12, 0.07)
+	mud_material.roughness = 1.0
+	water_material = StandardMaterial3D.new()
+	water_material.albedo_color = Color(0.08, 0.32, 0.48, 0.82)
+	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water_material.roughness = 0.22
+	bridge_material = StandardMaterial3D.new()
+	bridge_material.albedo_color = Color(0.34, 0.22, 0.12)
+	bridge_material.roughness = 0.95
+	rock_material = StandardMaterial3D.new()
+	rock_material.albedo_color = Color(0.28, 0.29, 0.30)
+	rock_material.roughness = 1.0
 	if PHYSICS_TEST_MODE:
 		rng.seed = PHYSICS_TEST_SEED
 	else:
@@ -95,6 +118,50 @@ func _process(delta: float) -> void:
 		_end_run("LOST IN THE VALLEY")
 
 
+func _physics_process(delta: float) -> void:
+	_update_soft_bridges(delta)
+	_update_vehicle_surface()
+
+
+func _update_vehicle_surface() -> void:
+	if not is_instance_valid(vehicle):
+		return
+	vehicle.set("surface_drag", 0.0)
+	vehicle.set("surface_grip_multiplier", 1.0)
+	for hazard in surface_hazards:
+		var x_start: float = float(hazard["x_start"])
+		var x_end: float = float(hazard["x_end"])
+		var surface_y: float = float(hazard["y"])
+		if vehicle.global_position.x >= x_start and vehicle.global_position.x <= x_end and absf(vehicle.global_position.y - surface_y) < 3.0:
+			vehicle.set("surface_drag", float(hazard["drag"]))
+			vehicle.set("surface_grip_multiplier", float(hazard["grip"]))
+			return
+
+
+func _update_soft_bridges(delta: float) -> void:
+	if soft_bridge_planks.is_empty():
+		return
+	for i in range(soft_bridge_planks.size()):
+		var plank_data: Dictionary = soft_bridge_planks[i]
+		var plank: AnimatableBody3D = plank_data["body"] as AnimatableBody3D
+		if not is_instance_valid(plank):
+			continue
+		var plank_x: float = float(plank_data["x"])
+		var base_y: float = float(plank_data["base_y"])
+		var displacement: float = float(plank_data["displacement"])
+		var spring_velocity: float = float(plank_data["velocity"])
+		var target_displacement: float = 0.0
+		if is_instance_valid(vehicle) and absf(vehicle.global_position.x - plank_x) < 2.0 and vehicle.global_position.y > base_y and vehicle.global_position.y < base_y + 3.0:
+			target_displacement = 0.34
+		var spring_acceleration: float = (target_displacement - displacement) * 30.0 - spring_velocity * 8.0
+		spring_velocity += spring_acceleration * delta
+		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.42)
+		plank.position.y = base_y - displacement
+		plank_data["displacement"] = displacement
+		plank_data["velocity"] = spring_velocity
+		soft_bridge_planks[i] = plank_data
+
+
 func _setup_environment() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -119,6 +186,8 @@ func _generate_until(target_x: float) -> void:
 		# Layered terrain: broad hills, short bumps, nested dips and occasional
 		# sharp crests. The profile keeps changing so the route is not one long climb.
 		var difficulty := clampf(maxf(next_x, 0.0) / 1500.0, 0.0, 1.0)
+		var bridge_section: float = fposmod(next_x, SOFT_BRIDGE_INTERVAL)
+		var in_soft_bridge: bool = bridge_section >= SOFT_BRIDGE_START and bridge_section < SOFT_BRIDGE_END
 		if next_x < 70.0:
 			terrain_slope = 0.0
 		else:
@@ -139,12 +208,29 @@ func _generate_until(target_x: float) -> void:
 				target_slope += 0.26 + difficulty * 0.18
 			elif section > 300.0 and section < 365.0:
 				target_slope += sin((section - 300.0) / 7.0) * (0.20 + difficulty * 0.12)
+			if bridge_section >= SOFT_BRIDGE_START - 20.0 and bridge_section < SOFT_BRIDGE_END + 20.0:
+				target_slope = 0.0
 			terrain_slope = lerpf(terrain_slope, target_slope, 0.72)
 			var max_initial_grade: float = 0.58 if next_x < 180.0 else 0.78 + difficulty * 0.42
 			terrain_slope = clampf(terrain_slope, -max_initial_grade, max_initial_grade)
 		var rise := terrain_slope * SEGMENT_LENGTH
 		var next_y := clampf(terrain_y + rise, -5.0, 42.0 + next_x * 0.045)
-		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
+		if in_soft_bridge:
+			if is_equal_approx(bridge_section, SOFT_BRIDGE_START):
+				_create_soft_bridge(next_x, terrain_y, next_y, SOFT_BRIDGE_END - SOFT_BRIDGE_START)
+		else:
+			_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
+		var hazard_kind: String = ""
+		if not in_soft_bridge and next_x > 150.0:
+			if rng.randf() < 0.055:
+				hazard_kind = "water" if rng.randf() < 0.42 else "mud"
+			if not hazard_kind.is_empty():
+				_create_surface_hazard(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y, hazard_kind)
+			elif rng.randf() < 0.13:
+				var rock_radius: float = rng.randf_range(0.34, 0.72)
+				_create_rock(next_x + rng.randf_range(2.0, 7.5), lerpf(terrain_y, next_y, 0.5), rock_radius)
+				if rng.randf() < 0.38:
+					_create_rock(next_x + 7.8, next_y, rng.randf_range(0.20, 0.34))
 		# Coins are sparse rewards placed around demanding climbs and crests,
 		# rather than a continuous trail across every easy section.
 		if next_x > 90.0 and terrain_slope > 0.34 and rng.randf() < 0.16:
@@ -192,6 +278,78 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		rail.add_child(rail_collision)
 
 
+func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
+	var slope: float = atan2(end_y - start_y, bridge_length)
+	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.18
+	for i in range(SOFT_BRIDGE_PLANK_COUNT):
+		var progress: float = (float(i) + 0.5) / float(SOFT_BRIDGE_PLANK_COUNT)
+		var plank_x: float = start_x + progress * bridge_length
+		var surface_y: float = lerpf(start_y, end_y, progress) + 0.05
+		var plank_base_y: float = surface_y - 0.11
+		var plank := AnimatableBody3D.new()
+		plank.name = "SoftBridgePlank_%02d" % i
+		plank.sync_to_physics = true
+		plank.collision_layer = 1
+		plank.collision_mask = 1
+		plank.position = Vector3(plank_x, plank_base_y, 0.0)
+		plank.rotation.z = slope
+		var plank_mesh := BoxMesh.new()
+		plank_mesh.size = Vector3(plank_width, 0.22, 6.0)
+		var visual := MeshInstance3D.new()
+		visual.mesh = plank_mesh
+		visual.material_override = bridge_material
+		plank.add_child(visual)
+		var collision := CollisionShape3D.new()
+		var plank_shape := BoxShape3D.new()
+		plank_shape.size = plank_mesh.size
+		collision.shape = plank_shape
+		plank.add_child(collision)
+		terrain_root.add_child(plank)
+		soft_bridge_planks.append({"body": plank, "x": plank_x, "base_y": plank_base_y, "displacement": 0.0, "velocity": 0.0})
+
+
+func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: String) -> void:
+	var midpoint_x: float = (x1 + x2) * 0.5
+	var midpoint_y: float = (y1 + y2) * 0.5 + 0.075
+	var slope: float = atan2(y2 - y1, x2 - x1)
+	var patch_mesh := BoxMesh.new()
+	patch_mesh.size = Vector3(SEGMENT_LENGTH - 1.0, 0.035, 5.8)
+	var patch := MeshInstance3D.new()
+	patch.mesh = patch_mesh
+	patch.material_override = water_material if kind == "water" else mud_material
+	patch.position = Vector3(midpoint_x, midpoint_y, 0.0)
+	patch.rotation.z = slope
+	terrain_root.add_child(patch)
+	if kind == "water":
+		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "drag": 13.0, "grip": 0.72})
+	else:
+		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "drag": 22.0, "grip": 0.58})
+
+
+func _create_rock(x: float, terrain_mid_y: float, radius: float) -> void:
+	var rock := StaticBody3D.new()
+	rock.name = "TerrainRock"
+	rock.collision_layer = 1
+	rock.collision_mask = 1
+	rock.position = Vector3(x, terrain_mid_y + 0.05 + radius * 0.78, 0.0)
+	rock.rotation.z = rng.randf_range(-0.35, 0.35)
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = radius
+	rock_mesh.height = radius * 2.0
+	rock_mesh.radial_segments = 12
+	rock_mesh.rings = 8
+	var visual := MeshInstance3D.new()
+	visual.mesh = rock_mesh
+	visual.material_override = rock_material
+	rock.add_child(visual)
+	var collision := CollisionShape3D.new()
+	var rock_shape := SphereShape3D.new()
+	rock_shape.radius = radius
+	collision.shape = rock_shape
+	rock.add_child(collision)
+	terrain_root.add_child(rock)
+
+
 func _cleanup_terrain(before_x: float) -> void:
 	for segment in terrain_root.get_children():
 		if segment.global_position.x < before_x:
@@ -199,6 +357,17 @@ func _cleanup_terrain(before_x: float) -> void:
 	for pickup in pickup_root.get_children():
 		if pickup.global_position.x < before_x:
 			pickup.queue_free()
+	var retained_hazards: Array[Dictionary] = []
+	for hazard in surface_hazards:
+		if float(hazard["x_end"]) >= before_x:
+			retained_hazards.append(hazard)
+	surface_hazards = retained_hazards
+	var retained_planks: Array[Dictionary] = []
+	for plank_data in soft_bridge_planks:
+		var plank: AnimatableBody3D = plank_data["body"] as AnimatableBody3D
+		if is_instance_valid(plank) and plank.global_position.x >= before_x:
+			retained_planks.append(plank_data)
+	soft_bridge_planks = retained_planks
 
 
 func _spawn_pickup(x: float, y: float, kind: String) -> void:
@@ -346,6 +515,8 @@ func _start_run() -> void:
 		child.queue_free()
 	for child in pickup_root.get_children():
 		child.queue_free()
+	surface_hazards.clear()
+	soft_bridge_planks.clear()
 	if is_instance_valid(vehicle):
 		vehicle.queue_free()
 	next_x = -20.0
