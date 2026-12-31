@@ -1110,25 +1110,31 @@ func _build_irregular_surface_mesh(center_x: float, center_y: float, slope: floa
 		if ring_index == 0:
 			for point_index in range(segments):
 				var next_index: int = (point_index + 1) % segments
-				_add_colored_surface_triangle(surface, center, ring_vertices[point_index], ring_vertices[next_index], 1.0, ring_alpha)
+				_add_colored_surface_triangle(surface, center, ring_vertices[point_index], ring_vertices[next_index], 1.0, ring_alpha, center_x, center_z, radius_x, radius_z)
 		else:
 			for point_index in range(segments):
 				var next_index: int = (point_index + 1) % segments
-				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[point_index], ring_vertices[next_index], previous_alpha, ring_alpha)
-				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[next_index], previous_ring[next_index], previous_alpha, ring_alpha)
+				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[point_index], ring_vertices[next_index], previous_alpha, ring_alpha, center_x, center_z, radius_x, radius_z)
+				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[next_index], previous_ring[next_index], previous_alpha, ring_alpha, center_x, center_z, radius_x, radius_z)
 		previous_ring = ring_vertices
 		previous_alpha = ring_alpha
 	return surface.commit()
 
 
-func _add_colored_surface_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, alpha_a: float, alpha_b: float) -> void:
+func _add_colored_surface_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, alpha_a: float, alpha_b: float, center_x: float, center_z: float, radius_x: float, radius_z: float) -> void:
 	var center_alpha: float = (alpha_a + alpha_b) * 0.5
-	var surface_normal := Vector3(-sin(atan2(0.0, 1.0)), 1.0, 0.0)
+	var surface_normal: Vector3 = (b - a).cross(c - a).normalized()
+	if surface_normal.y < 0.0:
+		surface_normal = -surface_normal
 	for vertex_data in [[a, alpha_a], [b, alpha_b], [c, center_alpha]]:
 		var vertex: Vector3 = vertex_data[0]
 		var alpha: float = float(vertex_data[1])
+		var uv := Vector2(
+			(vertex.x - center_x) / maxf(radius_x * 2.0, 0.001) + 0.5,
+			(vertex.z - center_z) / maxf(radius_z * 2.0, 0.001) + 0.5
+		)
 		surface.set_color(Color(1.0, 1.0, 1.0, alpha))
-		surface.set_uv(Vector2(vertex.x, vertex.z))
+		surface.set_uv(uv)
 		surface.set_normal(surface_normal)
 		surface.add_vertex(vertex)
 
