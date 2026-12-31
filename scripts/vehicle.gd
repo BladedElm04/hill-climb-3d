@@ -25,6 +25,7 @@ const AIR_PITCH_DAMPING: float = 1.15
 var wheel_nodes: Array[Node3D] = []
 var wheel_anchors: Array[Vector3] = []
 var suspension_visual_roots: Array[Node3D] = []
+var axle_visual_roots: Array[Node3D] = []
 var camera_rig: Node3D
 var camera_target := Vector3.ZERO
 var body_visual: MeshInstance3D
@@ -450,6 +451,15 @@ func _build_vehicle() -> void:
 			_add_torus_visual("CoilSpring", Vector3(0.0, coil_y, 0.0), 0.085, 0.125, spring_material, suspension_root)
 		suspension_visual_roots.append(suspension_root)
 
+	# One solid axle per wheel pair, kept between the inner tire sidewalls.
+	for axle_index in range(2):
+		var axle_root := Node3D.new()
+		axle_root.name = "VisibleAxle"
+		add_child(axle_root)
+		_add_cylinder_visual("AxleTube", Vector3.ZERO, 0.075, 1.0, shock_material, axle_root)
+		_add_cylinder_visual("DifferentialHousing", Vector3.ZERO, 0.13, 0.24, shock_material, axle_root)
+		axle_visual_roots.append(axle_root)
+
 	_update_suspension_visuals()
 
 	camera_rig = Node3D.new()
@@ -477,9 +487,26 @@ func _update_suspension_visuals() -> void:
 		var span := lower - upper
 		var length := maxf(span.length(), 0.22)
 		root.position = (upper + lower) * 0.5
-		root.basis = Basis(Quaternion(Vector3.UP, span.normalized()))
+		root.basis = Basis(Quaternion(Vector3.FORWARD, span.normalized()))
 		root.scale = Vector3(1.0, length / 0.84, 1.0)
 
+
+	# Keep the axle centered between each pair and stop it before the tire sidewalls.
+	for axle_index in range(mini(2, axle_visual_roots.size())):
+		var left_index := axle_index * 2
+		var right_index := left_index + 1
+		if right_index >= wheel_nodes.size():
+			continue
+		var axle_root := axle_visual_roots[axle_index]
+		if not is_instance_valid(axle_root):
+			continue
+		var left_pos: Vector3 = wheel_nodes[left_index].position
+		var right_pos: Vector3 = wheel_nodes[right_index].position
+		var axle_vector := right_pos - left_pos
+		var axle_length := maxf(axle_vector.length() - 0.78, 0.20)
+		axle_root.position = (left_pos + right_pos) * 0.5
+		axle_root.basis = Basis(Quaternion(Vector3.FORWARD, axle_vector.normalized()))
+		axle_root.scale = Vector3(1.0, axle_length, 1.0)
 
 
 
