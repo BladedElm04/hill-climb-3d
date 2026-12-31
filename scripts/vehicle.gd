@@ -3,6 +3,7 @@ extends RigidBody3D
 signal died(reason: String)
 
 const WHEEL_RADIUS: float = 0.36
+const VISUAL_WHEEL_RADIUS: float = 0.43
 const SUSPENSION_REST_LENGTH: float = 0.62
 const SUSPENSION_MAX_LENGTH: float = 1.22
 const SUSPENSION_MIN_LENGTH: float = 0.28
@@ -44,8 +45,8 @@ var was_grounded: bool = false
 var engine_rpm: float = 900.0
 var turbo_charge: float = 0.0
 var turbo_active: bool = false
-var surface_drag: float = 0.0
-var surface_grip_multiplier: float = 1.0
+var wheel_surface_drag: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var wheel_surface_grip: Array[float] = [1.0, 1.0, 1.0, 1.0]
 
 
 func _ready() -> void:
@@ -101,13 +102,16 @@ func _physics_process(delta: float) -> void:
 			var contact_offset: Vector3 = wheel_contact_points[i] - global_position
 			var contact_velocity: Vector3 = linear_velocity + angular_velocity.cross(contact_offset)
 			var longitudinal_speed: float = contact_velocity.dot(wheel_forward)
-			var grip: float = (0.82 + float(tire_level) * 0.16) * surface_grip_multiplier
+			var grip: float = (0.82 + float(tire_level) * 0.16) * wheel_surface_grip[i]
 			var traction_limit: float = normal_load * grip
 			var requested_force: float = 0.0
 			if is_driven_wheel:
 				requested_force = engine_force * 0.5
 			var actual_force: float = clampf(requested_force, -traction_limit, traction_limit)
 			apply_force(wheel_forward * actual_force, contact_offset)
+			var wheel_drag: float = wheel_surface_drag[i] * 0.25
+			if wheel_drag > 0.0 and absf(longitudinal_speed) > 0.1:
+				apply_force(-wheel_forward * signf(longitudinal_speed) * wheel_drag, contact_offset)
 			if is_driven_wheel:
 				var excess_force: float = absf(requested_force) - absf(actual_force)
 				var wheel_torque: float = requested_force * WHEEL_RADIUS
@@ -147,10 +151,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		# Keep only light rotational damping so suspension and landings can rock the chassis.
 		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 0.75))
-		if surface_drag > 0.0:
-			var surface_forward_speed: float = linear_velocity.dot(forward)
-			if absf(surface_forward_speed) > 0.1:
-				apply_central_force(-forward * signf(surface_forward_speed) * surface_drag)
 	angular_velocity.z = clampf(angular_velocity.z, -5.5, 5.5)
 
 	for i in range(wheel_nodes.size()):
@@ -257,8 +257,8 @@ func _has_ground_contact() -> bool:
 
 
 func _build_vehicle() -> void:
-	var chassis := BoxMesh.new()
-	chassis.size = Vector3(3.65, 0.72, 1.55)
+	var chassis: BoxMesh = BoxMesh.new()
+	chassis.size = Vector3(2.9, 0.88, 1.62)
 	body_visual = MeshInstance3D.new()
 	body_visual.mesh = chassis
 	var paint := StandardMaterial3D.new()
@@ -268,6 +268,13 @@ func _build_vehicle() -> void:
 	body_visual.material_override = paint
 	body_visual.position = Vector3(0.0, 0.2, 0.0)
 	add_child(body_visual)
+	var hood_mesh: BoxMesh = BoxMesh.new()
+	hood_mesh.size = Vector3(0.95, 0.20, 1.58)
+	var hood_visual: MeshInstance3D = MeshInstance3D.new()
+	hood_visual.mesh = hood_mesh
+	hood_visual.material_override = paint
+	hood_visual.position = Vector3(0.88, 0.70, 0.0)
+	add_child(hood_visual)
 	var collision := CollisionShape3D.new()
 	var body_shape := BoxShape3D.new()
 	# This collider sits inside the visible chassis footprint and above the
@@ -277,16 +284,35 @@ func _build_vehicle() -> void:
 	collision.position = Vector3(0.0, 0.34, 0.0)
 	add_child(collision)
 	var cabin := MeshInstance3D.new()
-	var cabin_mesh := BoxMesh.new()
-	cabin_mesh.size = Vector3(1.45, 0.58, 1.3)
+	var cabin_mesh: BoxMesh = BoxMesh.new()
+	cabin_mesh.size = Vector3(1.55, 0.82, 1.42)
 	cabin.mesh = cabin_mesh
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.12, 0.24, 0.3)
-	glass.metallic = 0.35
-	glass.roughness = 0.2
-	cabin.material_override = glass
-	cabin.position = Vector3(-0.15, 0.47, 0.0)
+	cabin.material_override = paint
+	cabin.position = Vector3(-0.25, 0.88, 0.0)
 	add_child(cabin)
+	var glass: StandardMaterial3D = StandardMaterial3D.new()
+	glass.albedo_color = Color(0.08, 0.18, 0.23)
+	glass.metallic = 0.25
+	glass.roughness = 0.22
+	var fender_material: StandardMaterial3D = StandardMaterial3D.new()
+	fender_material.albedo_color = Color(0.045, 0.05, 0.055)
+	fender_material.roughness = 0.95
+	for side: float in [-1.0, 1.0]:
+		var side_window_mesh: BoxMesh = BoxMesh.new()
+		side_window_mesh.size = Vector3(1.22, 0.48, 0.045)
+		var side_window: MeshInstance3D = MeshInstance3D.new()
+		side_window.mesh = side_window_mesh
+		side_window.material_override = glass
+		side_window.position = Vector3(-0.25, 0.98, side * 0.735)
+		add_child(side_window)
+		var fender_mesh: BoxMesh = BoxMesh.new()
+		fender_mesh.size = Vector3(0.78, 0.16, 0.12)
+		for axle_x: float in [-1.125, 1.125]:
+			var fender: MeshInstance3D = MeshInstance3D.new()
+			fender.mesh = fender_mesh
+			fender.material_override = fender_material
+			fender.position = Vector3(axle_x, -0.12, side * 0.84)
+			add_child(fender)
 	var wheel_material := StandardMaterial3D.new()
 	wheel_material.albedo_color = Color(0.055, 0.06, 0.07)
 	wheel_material.roughness = 0.95
@@ -299,9 +325,9 @@ func _build_vehicle() -> void:
 			add_child(wheel_pivot)
 			var wheel := MeshInstance3D.new()
 			var wheel_mesh := CylinderMesh.new()
-			wheel_mesh.top_radius = WHEEL_RADIUS
-			wheel_mesh.bottom_radius = WHEEL_RADIUS
-			wheel_mesh.height = 0.28
+			wheel_mesh.top_radius = VISUAL_WHEEL_RADIUS
+			wheel_mesh.bottom_radius = VISUAL_WHEEL_RADIUS
+			wheel_mesh.height = 0.34
 			wheel_mesh.radial_segments = 32
 			wheel.mesh = wheel_mesh
 			wheel.material_override = wheel_material
