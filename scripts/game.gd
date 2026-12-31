@@ -124,13 +124,13 @@ func _ready() -> void:
 	rock_albedo_texture = RockAlbedo
 	rock_normal_texture = RockNormal
 	rock_roughness_texture = RockRoughness
-	dirt_ground_material = _build_pbr_material(dirt_ground_texture, null, null, 0.0, Vector3(0.075, 0.075, 0.075))
+	dirt_ground_material = _build_pbr_material(dirt_ground_texture, null, null, 0.0, Vector3(0.25, 0.25, 0.25))
 	dirt_ground_material.albedo_color = Color(0.78, 0.78, 0.78, 1.0)
 	dirt_ground_material.roughness = 1.0
 	grass_ground_material = _build_pbr_material(grass_ground_texture, null, null, 0.0, Vector3(0.075, 0.075, 0.075))
 	grass_ground_material.albedo_color = Color(0.78, 0.78, 0.78, 1.0)
 	grass_ground_material.roughness = 1.0
-	print("[PBR] Ground albedo-only test | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size(), " | UV scale: 0.075 | normal maps disabled temporarily")
+	print("[PBR] Ground albedo-only test | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size(), " | UV scale: 0.25 | normal maps disabled temporarily")
 	terrain_side_material = StandardMaterial3D.new()
 	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
 	terrain_side_material.roughness = 0.98
@@ -934,7 +934,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 		mesh.size = Vector3(segment_length, 0.6, 12.0)
 		var visual := MeshInstance3D.new()
 		visual.mesh = mesh
-		visual.material_override = segment_material
+		visual.material_override = dirt_ground_material
 		segment.add_child(visual)
 
 		var collision := CollisionShape3D.new()
