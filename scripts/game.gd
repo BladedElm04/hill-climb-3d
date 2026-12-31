@@ -236,10 +236,11 @@ func _update_soft_bridges(delta: float) -> void:
 		var spring_acceleration: float = (smoothed_targets[i] - displacement) * 45.0 - spring_velocity * 12.5 + (neighbor_displacement - displacement) * 4.0
 		spring_velocity += spring_acceleration * delta
 		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.68)
-		# At higher speeds, let part of the load target affect the deck in the
-		# same tick. The spring remains responsible for low-speed motion/recovery.
-		displacement = lerpf(displacement, smoothed_targets[i], instant_blend)
-		spring_velocity *= 1.0 - instant_blend * 0.75
+		# At higher speeds, let part of the local load target affect the deck
+		# in the same tick. Keep unloaded boards on their natural spring recovery.
+		var board_instant_blend: float = instant_blend * clampf(smoothed_targets[i] / 0.25, 0.0, 1.0)
+		displacement = lerpf(displacement, smoothed_targets[i], board_instant_blend)
+		spring_velocity *= 1.0 - board_instant_blend * 0.75
 		next_displacements.append(displacement)
 		next_velocities.append(spring_velocity)
 		pre_limit_displacements.append(displacement)
@@ -294,7 +295,7 @@ func _update_soft_bridges(delta: float) -> void:
 		var correction: float = next_displacements[i] - pre_limit_displacements[i]
 		if absf(correction) <= 0.00001:
 			continue
-		var correction_speed: float = correction / maxf(delta, 0.0001)
+		var correction_speed: float = clampf(correction / maxf(delta, 0.0001), -4.0, 4.0)
 		var alignment: float = clampf(absf(correction) / maxf(max_neighbor_step, 0.001), 0.0, 1.0) * 0.35
 		var aligned_velocity: float = lerpf(next_velocities[i], correction_speed, alignment)
 		if correction * aligned_velocity < 0.0:
