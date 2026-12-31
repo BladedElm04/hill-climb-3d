@@ -52,6 +52,7 @@ var upgrade_labels := {}
 var touch_layer: CanvasLayer
 var surface_hazards: Array[Dictionary] = []
 var soft_bridge_planks: Array[Dictionary] = []
+var soft_bridge_rope_segments: Array[Dictionary] = []
 var mud_material: StandardMaterial3D
 var water_material: StandardMaterial3D
 var bridge_material: StandardMaterial3D
@@ -164,6 +165,21 @@ func _update_soft_bridges(delta: float) -> void:
 		plank_data["displacement"] = displacement
 		plank_data["velocity"] = spring_velocity
 		soft_bridge_planks[i] = plank_data
+	for rope_data in soft_bridge_rope_segments:
+		var cable: MeshInstance3D = rope_data["mesh"] as MeshInstance3D
+		var start_plank: AnimatableBody3D = rope_data["start"] as AnimatableBody3D
+		var end_plank: AnimatableBody3D = rope_data["end"] as AnimatableBody3D
+		var side: float = float(rope_data["side"])
+		if not is_instance_valid(cable) or not is_instance_valid(start_plank) or not is_instance_valid(end_plank):
+			continue
+		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 3.0)
+		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.08, side * 3.0)
+		var rope_vector: Vector3 = rope_end - rope_start
+		var rope_length: float = rope_vector.length()
+		cable.position = (rope_start + rope_end) * 0.5
+		cable.quaternion = Quaternion(Vector3.UP, rope_vector.normalized())
+		cable.scale = Vector3.ONE
+		cable.scale.y = rope_length * 0.5
 
 
 func _setup_environment() -> void:
@@ -298,6 +314,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
 	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) - 0.08
+	var bridge_planks: Array[AnimatableBody3D] = []
 	for i in range(SOFT_BRIDGE_PLANK_COUNT):
 		var progress: float = (float(i) + 0.5) / float(SOFT_BRIDGE_PLANK_COUNT)
 		var plank_x: float = start_x + progress * bridge_length
@@ -322,7 +339,20 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		collision.shape = plank_shape
 		plank.add_child(collision)
 		terrain_root.add_child(plank)
+		bridge_planks.append(plank)
 		soft_bridge_planks.append({"body": plank, "x": plank_x, "base_y": plank_base_y, "displacement": 0.0, "velocity": 0.0})
+	for i in range(bridge_planks.size() - 1):
+		for side in [-1.0, 1.0]:
+			var cable := MeshInstance3D.new()
+			var cable_mesh := CylinderMesh.new()
+			cable_mesh.top_radius = 0.055
+			cable_mesh.bottom_radius = 0.055
+			cable_mesh.height = 2.0
+			cable_mesh.radial_segments = 8
+			cable.mesh = cable_mesh
+			cable.material_override = bridge_material
+			terrain_root.add_child(cable)
+			soft_bridge_rope_segments.append({"mesh": cable, "start": bridge_planks[i], "end": bridge_planks[i + 1], "side": float(side)})
 
 
 func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: String) -> void:
@@ -393,6 +423,12 @@ func _cleanup_terrain(before_x: float) -> void:
 		if is_instance_valid(plank) and plank.global_position.x >= before_x:
 			retained_planks.append(plank_data)
 	soft_bridge_planks = retained_planks
+	var retained_ropes: Array[Dictionary] = []
+	for rope_data in soft_bridge_rope_segments:
+		var cable: MeshInstance3D = rope_data["mesh"] as MeshInstance3D
+		if is_instance_valid(cable) and cable.global_position.x >= before_x:
+			retained_ropes.append(rope_data)
+	soft_bridge_rope_segments = retained_ropes
 
 
 func _spawn_pickup(x: float, y: float, kind: String) -> void:
@@ -563,6 +599,7 @@ func _start_run() -> void:
 		child.queue_free()
 	surface_hazards.clear()
 	soft_bridge_planks.clear()
+	soft_bridge_rope_segments.clear()
 	if is_instance_valid(vehicle):
 		vehicle.queue_free()
 	next_x = -20.0
