@@ -263,7 +263,7 @@ func _generate_until(target_x: float) -> void:
 				if rng.randf() < 0.28:
 					var second_rock_x: float = next_x + 7.8
 					var second_rock_y: float = lerpf(terrain_y, next_y, 0.78)
-					_create_rock(second_rock_x, second_rock_y, rng.randf_range(0.18, 0.28)))
+					_create_rock(second_rock_x, second_rock_y, rng.randf_range(0.18, 0.28))
 		# Coins are sparse rewards placed around demanding climbs and crests,
 		# rather than a continuous trail across every easy section.
 		if next_x > 90.0 and terrain_slope > 0.34 and rng.randf() < 0.16:
