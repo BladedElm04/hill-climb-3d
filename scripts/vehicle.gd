@@ -309,10 +309,13 @@ func _build_vehicle() -> void:
 
 	# Open side panels, steps and wheel arches.
 	for side: float in [-1.0, 1.0]:
-		_add_box_visual("SideTubPanel", Vector3(1.78, 0.43, 0.10), Vector3(-0.48, 0.31, side * 0.76), paint)
-		_add_box_visual("SideStep", Vector3(0.88, 0.09, 0.22), Vector3(-0.38, -0.02, side * 0.86), dark_paint)
-		_add_box_visual("FrontFender", Vector3(0.82, 0.13, 0.20), Vector3(1.08, 0.02, side * 0.84), paint)
-		_add_box_visual("RearFender", Vector3(0.82, 0.13, 0.20), Vector3(-1.12, 0.02, side * 0.84), paint)
+		# Keep the tub and running board between the wheel wells. The tires
+		# travel upward by over 0.3 m at full compression, so the fender lips
+		# sit above the complete visual tire envelope instead of cutting through it.
+		_add_box_visual("SideTubPanel", Vector3(1.30, 0.43, 0.08), Vector3(-0.02, 0.31, side * 0.58), paint)
+		_add_box_visual("SideStep", Vector3(1.25, 0.09, 0.16), Vector3(-0.02, -0.02, side * 0.78), dark_paint)
+		_add_box_visual("FrontFender", Vector3(0.82, 0.13, 0.20), Vector3(1.08, 0.25, side * 0.84), paint)
+		_add_box_visual("RearFender", Vector3(0.82, 0.13, 0.20), Vector3(-1.12, 0.25, side * 0.84), paint)
 		_add_box_visual("HeadlightHousing", Vector3(0.10, 0.30, 0.34), Vector3(1.48, 0.57, side * 0.58), dark_paint)
 		_add_sphere_visual("RoundHeadlight", Vector3(1.545, 0.59, side * 0.58), 0.115, metal)
 		_add_box_visual("TailLight", Vector3(0.09, 0.22, 0.16), Vector3(-1.42, 0.25, side * 0.70), dark_paint)
