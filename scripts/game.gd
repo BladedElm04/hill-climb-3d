@@ -589,6 +589,9 @@ func _generate_until(target_x: float) -> void:
 				_create_bridge_transition_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 			else:
 				_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
+		# A non-colliding valley floor and stream remain far below the route.
+		# They fill the camera's view through bridge openings without hiding them.
+		_create_valley_backdrop(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
@@ -986,7 +989,23 @@ func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) 
 
 
 func _create_distant_mountain_range(world_position: Vector3, width: float, height: float, depth: float, mountain_color: Color) -> void:
-	# A dense heightfield creates continuous, eroded-looking ridgelines instead of isolated triangular peaks.
+	# A wide geological base gives the ridge a grounded silhouette instead of
+	# leaving a thin row of hills floating against the sky.
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = Vector3(width * 1.04, height * 0.38, depth * 1.04)
+	var base := MeshInstance3D.new()
+	base.name = "MountainRockyBase"
+	base.mesh = base_mesh
+	base.position = world_position + Vector3(0.0, -height * 0.19, 0.0)
+	var base_material := StandardMaterial3D.new()
+	base_material.albedo_color = mountain_color.darkened(0.18)
+	base_material.roughness = 1.0
+	base.material_override = base_material
+	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_root.add_child(base)
+
+	# Overlapping broad ridges and secondary shoulders make a continuous,
+	# eroded mountain profile rather than evenly spaced sinusoidal waves.
 	var peak_centers: Array[float] = []
 	var peak_heights: Array[float] = []
 	var peak_widths: Array[float] = []
@@ -1010,10 +1029,10 @@ func _create_distant_mountain_range(world_position: Vector3, width: float, heigh
 				var distance_to_peak: float = (normalized_x - peak_centers[peak_index]) / peak_widths[peak_index]
 				var peak_shape: float = exp(-distance_to_peak * distance_to_peak * 1.45)
 				ridge_height += peak_shape * peak_heights[peak_index] * 0.72
-			var broad_erosion: float = sin(normalized_x * 19.0 + float(depth_index) * 0.31) * 0.035
-			var small_erosion: float = sin(normalized_x * 47.0 + float(depth_index) * 0.73) * 0.012
+			var shoulder_noise: float = sin(normalized_x * 19.0 + float(depth_index) * 0.31) * 0.035
+			shoulder_noise += sin(normalized_x * 47.0 + float(depth_index) * 0.73) * 0.012
 			var depth_profile: float = 0.92 + sin(depth_t * PI) * 0.08
-			var y: float = height * clampf((ridge_height + broad_erosion + small_erosion) * depth_profile, 0.035, 1.12)
+			var y: float = height * clampf((ridge_height + shoulder_noise) * depth_profile, 0.035, 1.12)
 			vertices.append(Vector3((x_t - 0.5) * width, y, z))
 			var height_tint: float = clampf(y / maxf(height, 0.001), 0.0, 1.0)
 			var shade: float = 0.82 + height_tint * 0.20 + sin(x_t * 13.0 + depth_t * 4.0) * 0.025
@@ -1042,6 +1061,57 @@ func _create_distant_mountain_range(world_position: Vector3, width: float, heigh
 	mountain.material_override = material
 	mountain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	terrain_root.add_child(mountain)
+
+	# A broken tree line and low shrubs follow the foot of each range.
+	# Their spacing and scale vary so the vegetation reads as a forest edge.
+	var vegetation_count: int = int(clampf(width / 8.0, 12.0, 22.0))
+	for vegetation_index in range(vegetation_count):
+		var progress: float = (float(vegetation_index) + rng.randf_range(0.12, 0.88)) / float(vegetation_count)
+		var tree_x: float = world_position.x + (progress - 0.5) * width * 0.92
+		var tree_y: float = world_position.y + rng.randf_range(0.25, 1.15)
+		var tree_z: float = world_position.z + depth * rng.randf_range(0.34, 0.48)
+		if rng.randf() < 0.72:
+			_create_background_tree(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.65, 1.45))
+		else:
+			_create_background_bush(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.7, 1.35))
+
+func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float) -> void:
+	# Decorative geometry only: no collision, no effect on vehicle handling.
+	# The valley follows the route at a deep offset so even steep sections and
+	# suspended bridges have a real landscape visible beneath them.
+	var valley_y: float = minf(y1, y2) - 24.0
+	var midpoint_x: float = (x1 + x2) * 0.5
+	var midpoint_y: float = valley_y - 0.35
+	var floor := MeshInstance3D.new()
+	floor.name = "DistantValleyFloor"
+	var floor_mesh := BoxMesh.new()
+	floor_mesh.size = Vector3(x2 - x1 + 0.35, 0.7, 180.0)
+	floor.mesh = floor_mesh
+	floor.position = Vector3(midpoint_x, midpoint_y, 0.0)
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color(0.19, 0.25, 0.20)
+	floor_material.roughness = 1.0
+	floor.material_override = floor_material
+	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_root.add_child(floor)
+
+	# A narrow, gently winding river sits in the valley. It is most apparent
+	# through bridge gaps and remains below the playable surface everywhere.
+	var river := MeshInstance3D.new()
+	river.name = "DistantValleyRiver"
+	var river_mesh := BoxMesh.new()
+	river_mesh.size = Vector3(x2 - x1 + 0.45, 0.055, 7.5 + absf(sin(midpoint_x * 0.018)) * 3.0)
+	river.mesh = river_mesh
+	river.position = Vector3(midpoint_x, valley_y + 0.045, sin(midpoint_x * 0.012) * 5.0)
+	var river_material := StandardMaterial3D.new()
+	river_material.albedo_color = Color(0.10, 0.30, 0.37, 0.88)
+	river_material.roughness = 0.24
+	river_material.metallic = 0.08
+	river_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	river.material_override = river_material
+	river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_root.add_child(river)
+
 
 func _create_background_tree(world_position: Vector3, tree_scale: float) -> void:
 	var tree_root: Node3D = Node3D.new()
