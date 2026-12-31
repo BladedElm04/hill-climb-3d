@@ -62,7 +62,7 @@ func _physics_process(delta: float) -> void:
 	var driven_wheels: int = 0
 	var forward: Vector3 = global_basis.x.normalized()
 	var turbo_multiplier: float = 1.0 if not turbo_active else 1.65
-	var engine_force: float = (18.0 + float(engine_level) * 2.8) * throttle * turbo_multiplier
+	var engine_force: float = (24.0 + float(engine_level) * 3.2) * throttle * turbo_multiplier
 	var brake_force: float = (22.0 + float(tire_level) * 1.5) * brake
 	var upright_amount: float = global_basis.y.dot(Vector3.UP)
 	var upright: bool = upright_amount > 0.1
@@ -75,7 +75,7 @@ func _physics_process(delta: float) -> void:
 			var contact_offset: Vector3 = wheel_contact_points[i] - global_position
 			var contact_velocity: Vector3 = linear_velocity + angular_velocity.cross(contact_offset)
 			var longitudinal_speed: float = contact_velocity.dot(wheel_forward)
-			var grip: float = 0.52 + float(tire_level) * 0.13
+			var grip: float = 1.05 + float(tire_level) * 0.14
 			var traction_limit: float = normal_load * grip
 			var requested_force: float = 0.0
 			if is_driven_wheel:
