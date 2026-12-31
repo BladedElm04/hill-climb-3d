@@ -200,8 +200,8 @@ func _apply_suspension(delta: float) -> int:
 		if hit.is_empty():
 			# Keep the wheel visually attached to the chassis during flight.
 			var droop_target: Vector3 = anchor + Vector3.DOWN * MAX_VISUAL_DROOP
-			var visual_follow: float = minf(delta * 12.0, 1.0)
-			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, visual_follow)
+			var airborne_visual_follow: float = minf(delta * 12.0, 1.0)
+			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, airborne_visual_follow)
 			continue
 		var distance: float = maxf(0.0, ray_start.distance_to(hit.position) - RAYCAST_ORIGIN_LIFT)
 		var suspension_length: float = clampf(distance, SUSPENSION_MIN_LENGTH, SUSPENSION_MAX_LENGTH)
@@ -230,8 +230,8 @@ func _apply_suspension(delta: float) -> int:
 			normal_sum += normal
 		var wheel_center: Vector3 = hit.position + normal * WHEEL_RADIUS
 		var target_position: Vector3 = to_local(wheel_center)
-		var visual_follow: float = minf(delta * WHEEL_VISUAL_FOLLOW, 1.0)
-		wheel_nodes[i].position = wheel_nodes[i].position.lerp(target_position, visual_follow)
+		var grounded_visual_follow: float = minf(delta * WHEEL_VISUAL_FOLLOW, 1.0)
+		wheel_nodes[i].position = wheel_nodes[i].position.lerp(target_position, grounded_visual_follow)
 	if contacts > 0:
 		last_ground_normal = (normal_sum / float(contacts)).normalized()
 	return contacts
