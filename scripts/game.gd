@@ -1145,6 +1145,14 @@ func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: St
 			puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			terrain_root.add_child(puddle)
 	if kind == "water":
+		# Pebble/gravel banks frame the clear stream without covering its water surface.
+		for bank_side: float in [-1.0, 1.0]:
+			var gravel_bank := MeshInstance3D.new()
+			gravel_bank.name = "WaterGravelBank"
+			gravel_bank.mesh = _build_irregular_surface_mesh(midpoint_x, midpoint_y + 0.018, slope, 3.9, 0.62, 0.018, 24, bank_side * 2.85)
+			gravel_bank.material_override = rock_material
+			gravel_bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			terrain_root.add_child(gravel_bank)
 		surface_hazards.append({"kind": kind, "x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 13.0, "grip": 0.72})
 	else:
 		surface_hazards.append({"kind": kind, "x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 44.0, "grip": 0.58})
