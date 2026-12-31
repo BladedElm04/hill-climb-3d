@@ -62,6 +62,9 @@ var mud_material: StandardMaterial3D
 var water_material: StandardMaterial3D
 var bridge_material: StandardMaterial3D
 var rock_material: StandardMaterial3D
+var trail_width_current: float = 7.2
+var trail_width_target: float = 7.2
+var trail_width_change_countdown: int = 0
 
 
 func _ready() -> void:
@@ -492,12 +495,21 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	visual.material_override = grass_material
 	segment.add_child(visual)
 
+	# Vary the trail width in longer stretches, easing between widths so
+	# the dirt path feels naturally worn rather than changing abruptly per slab.
+	if trail_width_change_countdown <= 0:
+		trail_width_target = rng.randf_range(4.8, 9.0)
+		trail_width_change_countdown = rng.randi_range(3, 7)
+	trail_width_current = lerpf(trail_width_current, trail_width_target, 0.34)
+	trail_width_change_countdown -= 1
+
 	var trail_mesh: BoxMesh = BoxMesh.new()
-	trail_mesh.size = Vector3(length + 0.04, 0.035, 7.2)
+	trail_mesh.size = Vector3(length + 0.04, 0.02, trail_width_current)
 	var trail_visual: MeshInstance3D = MeshInstance3D.new()
 	trail_visual.mesh = trail_mesh
 	trail_visual.material_override = segment_material
-	trail_visual.position = Vector3(0.0, 0.067, 0.0)
+	# Keep the dirt clearly above the grass slab to prevent z-fighting.
+	trail_visual.position = Vector3(0.0, 0.075, 0.0)
 	segment.add_child(trail_visual)
 
 	# Sparse grass tufts grow along the outer shoulders, away from the wheels.
@@ -1013,6 +1025,9 @@ func _start_run() -> void:
 	next_x = -20.0
 	terrain_y = 0.0
 	terrain_slope = 0.0
+	trail_width_current = 7.2
+	trail_width_target = 7.2
+	trail_width_change_countdown = 0
 	run_distance = 0.0
 	run_coins = 0
 	checkpoint_next = CHECKPOINT_DISTANCE
