@@ -47,8 +47,6 @@ var garage_panel: PanelContainer
 var menu_panel: PanelContainer
 var segment_material: StandardMaterial3D
 var terrain_materials: Array[ShaderMaterial] = []
-var dirt_ground_material: StandardMaterial3D
-var grass_ground_material: StandardMaterial3D
 var terrain_side_material: StandardMaterial3D
 var grass_tuft_materials: Array[StandardMaterial3D] = []
 var tree_trunk_materials: Array[StandardMaterial3D] = []
@@ -124,13 +122,7 @@ func _ready() -> void:
 	rock_albedo_texture = RockAlbedo
 	rock_normal_texture = RockNormal
 	rock_roughness_texture = RockRoughness
-	dirt_ground_material = _build_pbr_material(dirt_ground_texture, null, null, 0.0, Vector3.ONE)
-	dirt_ground_material.albedo_color = Color.WHITE
-	dirt_ground_material.roughness = 1.0
-	grass_ground_material = _build_pbr_material(grass_ground_texture, null, null, 0.0, Vector3.ONE)
-	grass_ground_material.albedo_color = Color.WHITE
-	grass_ground_material.roughness = 1.0
-	print("[PBR] Ground albedo-only test | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size(), " | bounded local UVs, 5m texture repeat | normal maps disabled temporarily")
+	print("[PBR] Ground shader textures loaded | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size())
 	terrain_side_material = StandardMaterial3D.new()
 	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
 	terrain_side_material.roughness = 0.98
@@ -553,9 +545,9 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	var surface_length := Vector2(x2 - x1, y2 - y1).length()
 	var length: float = surface_length + 0.5
 	var visual := MeshInstance3D.new()
-	visual.mesh = _create_slab_side_mesh(length, 0.6, 12.0)
-	# Render only the slab sides; the PBR strips below provide the top surface.
-	# The collision remains the original full box and is not changed.
+	visual.mesh = _create_slab_side_mesh(surface_length, 0.6, 12.0)
+	# Render only the slab sides; the shader-driven terrain surface provides the top.
+	# Keep the original extended length exclusively for collision and safety rails.
 	if trail_width_change_countdown <= 0:
 		trail_width_target = rng.randf_range(5.5, 7.5)
 		trail_width_change_countdown = rng.randi_range(3, 7)
@@ -563,7 +555,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	trail_width_change_countdown -= 1
 	visual.material_override = terrain_side_material
 	segment.add_child(visual)
-	_create_track_surface(segment, length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
+	_create_track_surface(segment, surface_length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
 
 	# Varied grass clusters grow along the outer shoulders, away from the wheels.
 	for side: float in [-1.0, 1.0]:
@@ -754,8 +746,8 @@ func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 	material.set_shader_parameter("dirt_roughness", dirt_roughness_texture)
 	material.set_shader_parameter("grass_roughness", grass_roughness_texture)
 	material.set_shader_parameter("trail_width", trail_width)
-	material.set_shader_parameter("texture_scale", 0.28)
-	material.set_shader_parameter("normal_strength", 0.82)
+	material.set_shader_parameter("texture_scale", 0.35)
+	material.set_shader_parameter("normal_strength", 0.35)
 	return material
 
 
@@ -782,41 +774,35 @@ func _add_slab_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d:
 		surface.add_vertex(vertex)
 
 
-func _create_track_surface(parent: Node3D, segment_length: float, center_x: float, slope: float, trail_width: float) -> void:
-	var half_length: float = segment_length * 0.5
+func _create_track_surface(parent: Node3D, surface_length: float, center_x: float, slope: float, trail_width: float) -> void:
+	var half_length: float = surface_length * 0.5
+	# The shader uses planar world-space coordinates: X along the route and Z
+	# across the lane. Keep the UVs unwrapped so adjacent segments share a seam.
 	var texture_start_x: float = center_x - half_length * cos(slope)
-	var half_trail: float = clampf(trail_width * 0.5, 2.5, 3.75)
-	# Use standard PBR materials directly so the imported image maps are visible
-	# independently of custom shader support in the active renderer.
-	_create_ground_strip(parent, segment_length, texture_start_x, slope, -half_trail, half_trail, dirt_ground_material)
-	_create_ground_strip(parent, segment_length, texture_start_x, slope, -6.0, -half_trail, grass_ground_material)
-	_create_ground_strip(parent, segment_length, texture_start_x, slope, half_trail, 6.0, grass_ground_material)
+	var texture_end_x: float = center_x + half_length * cos(slope)
+	var ground_material: ShaderMaterial = _build_terrain_material(trail_width)
+	_create_ground_strip(parent, surface_length, texture_start_x, texture_end_x, -6.0, 6.0, ground_material)
 
 
-func _create_ground_strip(parent: Node3D, segment_length: float, texture_start_x: float, slope: float, z_min: float, z_max: float, material: StandardMaterial3D) -> void:
-	if z_max - z_min < 0.02:
-		return
-	var half_length: float = segment_length * 0.5
-	# Keep UV values small and continuous across segment boundaries. One tile
-	# represents five world metres; the material itself uses a unit UV scale.
-	var u_start: float = fposmod(texture_start_x, 5.0) / 5.0
-	var u_end: float = u_start + segment_length / 5.0
-	var v_min: float = -z_min / 5.0
-	var v_max: float = -z_max / 5.0
+func _create_ground_strip(parent: Node3D, surface_length: float, texture_start_x: float, texture_end_x: float, z_min: float, z_max: float, material: ShaderMaterial) -> void:
+	var half_length: float = surface_length * 0.5
+	# UVs are world X/Z metres. Do not normalize or wrap them on the CPU:
+	# repeat_enable handles texture tiling while shader edge noise stays continuous.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.315, z_min), Vector2(u_start, v_min))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.315, z_max), Vector2(u_start, v_max))
-	_add_ground_vertex(surface, Vector3(half_length, 0.315, z_max), Vector2(u_end, v_max))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.315, z_min), Vector2(u_start, v_min))
-	_add_ground_vertex(surface, Vector3(half_length, 0.315, z_max), Vector2(u_end, v_max))
-	_add_ground_vertex(surface, Vector3(half_length, 0.315, z_min), Vector2(u_end, v_min))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.302, z_min), Vector2(texture_start_x, z_min))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.302, z_max), Vector2(texture_start_x, z_max))
+	_add_ground_vertex(surface, Vector3(half_length, 0.302, z_max), Vector2(texture_end_x, z_max))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.302, z_min), Vector2(texture_start_x, z_min))
+	_add_ground_vertex(surface, Vector3(half_length, 0.302, z_max), Vector2(texture_end_x, z_max))
+	_add_ground_vertex(surface, Vector3(half_length, 0.302, z_min), Vector2(texture_end_x, z_min))
 	surface.generate_tangents()
 	var surface_instance := MeshInstance3D.new()
-	surface_instance.name = "GroundPBRStrip"
+	surface_instance.name = "GroundShaderSurface"
 	surface_instance.mesh = surface.commit()
 	surface_instance.material_override = material
 	parent.add_child(surface_instance)
+
 
 func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vector2) -> void:
 	surface.set_normal(Vector3.UP)
@@ -952,7 +938,8 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 		var point_a: Vector2 = transition_points[i]
 		var point_b: Vector2 = transition_points[i + 1]
 		var midpoint: Vector2 = (point_a + point_b) * 0.5
-		var segment_length: float = point_a.distance_to(point_b) + 0.04
+		var surface_length: float = point_a.distance_to(point_b)
+		var collision_length: float = surface_length + 0.04
 		var segment := StaticBody3D.new()
 		segment.name = "BridgeApproachBevel_%02d" % i
 		segment.position = Vector3(midpoint.x, midpoint.y - 0.25, 0.0)
@@ -960,14 +947,14 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 		terrain_root.add_child(segment)
 
 		var visual := MeshInstance3D.new()
-		visual.mesh = _create_slab_side_mesh(segment_length, 0.6, 12.0)
+		visual.mesh = _create_slab_side_mesh(surface_length, 0.6, 12.0)
 		visual.material_override = terrain_side_material
 		segment.add_child(visual)
-		_create_track_surface(segment, segment_length, midpoint.x, atan2(point_b.y - point_a.y, point_b.x - point_a.x), 6.0)
+		_create_track_surface(segment, surface_length, midpoint.x, atan2(point_b.y - point_a.y, point_b.x - point_a.x), 6.0)
 
 		var collision := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(segment_length, 0.6, 12.0)
+		shape.size = Vector3(collision_length, 0.6, 12.0)
 		collision.shape = shape
 		segment.add_child(collision)
 
@@ -977,7 +964,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 			segment.add_child(rail)
 			var rail_collision := CollisionShape3D.new()
 			var rail_shape := BoxShape3D.new()
-			rail_shape.size = Vector3(segment_length, 7.0, 0.45)
+			rail_shape.size = Vector3(collision_length, 7.0, 0.45)
 			rail_collision.shape = rail_shape
 			rail.add_child(rail_collision)
 
