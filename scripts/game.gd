@@ -157,41 +157,63 @@ func _update_vehicle_surface() -> void:
 func _update_soft_bridges(delta: float) -> void:
 	if soft_bridge_planks.is_empty():
 		return
-	var retained_planks: Array[Dictionary] = []
+	# Calculate the raw load response for the whole deck first. A second pass
+	# shares part of each board's target with its neighbors, preventing sharp
+	# height changes between independently loaded planks.
+	var raw_targets: Array[float] = []
 	for i in range(soft_bridge_planks.size()):
 		var plank_data: Dictionary = soft_bridge_planks[i]
-		var plank_ref: Variant = plank_data.get("body")
-		# queue_free() objects remain valid until the end of the frame, so
-		# reject both freed and queued instances before casting or accessing them.
-		if not is_instance_valid(plank_ref) or plank_ref.is_queued_for_deletion():
-			continue
-		var plank: AnimatableBody3D = plank_ref as AnimatableBody3D
-		if plank == null:
-			continue
-		var plank_x: float = float(plank_data["x"])
-		var base_y: float = float(plank_data["base_y"])
-		var displacement: float = float(plank_data["displacement"])
-		var spring_velocity: float = float(plank_data["velocity"])
 		var target_displacement: float = 0.0
 		if is_instance_valid(vehicle) and not vehicle.is_queued_for_deletion():
-			# Each wheel loads the boards beneath its own contact point. This
-			# makes the deck react to both axles instead of following chassis center.
 			for wheel_index in range(vehicle.wheel_contact_points.size()):
 				var wheel_load: float = vehicle.wheel_normal_load[wheel_index]
 				if wheel_load <= 0.5:
 					continue
 				var wheel_x: float = vehicle.wheel_contact_points[wheel_index].x
-				var distance_from_wheel: float = absf(wheel_x - plank_x)
-				# The vehicle is intentionally lightweight (1.4 mass units), so its
-				# suspension loads are single-digit values in normal driving.
-				# Normalize against a realistic per-wheel load, not 45 N.
+				var distance_from_wheel: float = absf(wheel_x - float(plank_data["x"]))
 				var wheel_load_factor: float = clampf(wheel_load / 5.0, 0.0, 1.0)
 				var wheel_influence: float = 0.62 * wheel_load_factor * exp(-pow(distance_from_wheel / 2.5, 2.0))
 				target_displacement += wheel_influence
-			target_displacement = clampf(target_displacement, 0.0, 0.68)
-		# Faster spring response makes the deck visibly follow the load while
-		# retaining enough damping to avoid abrupt collision teleports.
-		var spring_acceleration: float = (target_displacement - displacement) * 18.0 - spring_velocity * 5.0
+		raw_targets.append(clampf(target_displacement, 0.0, 0.68))
+
+	var retained_planks: Array[Dictionary] = []
+	for i in range(soft_bridge_planks.size()):
+		var plank_data: Dictionary = soft_bridge_planks[i]
+		var plank_ref: Variant = plank_data.get("body")
+		if not is_instance_valid(plank_ref) or plank_ref.is_queued_for_deletion():
+			continue
+		var plank: AnimatableBody3D = plank_ref as AnimatableBody3D
+		if plank == null:
+			continue
+		var base_y: float = float(plank_data["base_y"])
+		var displacement: float = float(plank_data["displacement"])
+		var spring_velocity: float = float(plank_data["velocity"])
+		var neighbor_total: float = raw_targets[i] * 0.6
+		var neighbor_weight: float = 0.6
+		if i > 0:
+			neighbor_total += raw_targets[i - 1] * 0.2
+			neighbor_weight += 0.2
+		if i < raw_targets.size() - 1:
+			neighbor_total += raw_targets[i + 1] * 0.2
+			neighbor_weight += 0.2
+		var target_displacement: float = neighbor_total / neighbor_weight
+		# Keep the deck supported at its ends so the join to fixed terrain does
+		# not form a sudden drop when the center of the bridge flexes.
+		var edge_distance: int = mini(i, raw_targets.size() - 1 - i)
+		var edge_support: float = lerpf(0.55, 1.0, smoothstep(0.0, 3.0, float(edge_distance)))
+		target_displacement *= edge_support
+		var neighbor_displacement: float = displacement
+		var displacement_weight: float = 1.0
+		if i > 0:
+			neighbor_displacement += float(soft_bridge_planks[i - 1]["displacement"])
+			displacement_weight += 1.0
+		if i < soft_bridge_planks.size() - 1:
+			neighbor_displacement += float(soft_bridge_planks[i + 1]["displacement"])
+			displacement_weight += 1.0
+		neighbor_displacement /= displacement_weight
+		# The neighbor-coupling term behaves like flexible links between boards:
+		# it removes visible steps without making the whole bridge one rigid slab.
+		var spring_acceleration: float = (target_displacement - displacement) * 26.0 - spring_velocity * 7.5 + (neighbor_displacement - displacement) * 4.0
 		spring_velocity += spring_acceleration * delta
 		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.68)
 		plank.position.y = base_y - displacement
