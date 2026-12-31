@@ -48,7 +48,7 @@ func _process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node3D) -> void:
-	if body.name == "PlayerVehicle":
+	if body.is_in_group("player_vehicle"):
 		collect()
 
 
