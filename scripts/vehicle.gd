@@ -481,7 +481,7 @@ func _update_suspension_visuals() -> void:
 		if not is_instance_valid(root) or i >= wheel_nodes.size():
 			continue
 		var side_sign := signf(wheel_anchors[i].z)
-		var inward_offset := Vector3(0.08, 0.0, -side_sign * 0.20)
+		var inward_offset := Vector3(0.08, 0.0, -side_sign * 0.32)
 		var upper: Vector3 = wheel_anchors[i] + Vector3(0.0, 0.02, 0.0) + inward_offset
 		var lower: Vector3 = wheel_nodes[i].position + Vector3(0.0, 0.10, 0.0) + inward_offset
 		var span := lower - upper
@@ -504,9 +504,9 @@ func _update_suspension_visuals() -> void:
 		var right_pos: Vector3 = wheel_nodes[right_index].position
 		var center := (left_pos + right_pos) * 0.5
 		var side_direction := (right_pos - left_pos).normalized()
-		var axle_length := maxf(left_pos.distance_to(right_pos) - 0.42, 0.35)
+		var axle_length := maxf(left_pos.distance_to(right_pos) - 0.62, 0.25)
 		root.position = center
-		root.basis = Basis(Quaternion(Vector3.UP, side_direction))
+		root.basis = Basis(Quaternion(Vector3.FORWARD, side_direction))
 		root.scale = Vector3(1.0, axle_length, 1.0)
 
 
