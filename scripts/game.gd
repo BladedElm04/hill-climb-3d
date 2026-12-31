@@ -13,7 +13,7 @@ const SOFT_BRIDGE_INTERVAL: float = 420.0
 const SOFT_BRIDGE_START: float = 240.0
 const SOFT_BRIDGE_MIN_LENGTH: float = 30.0
 const SOFT_BRIDGE_MAX_LENGTH: float = 60.0
-const SOFT_BRIDGE_PLANK_COUNT: int = 56
+const SOFT_BRIDGE_PLANK_COUNT: int = 40
 
 var vehicle: RigidBody3D
 var terrain_root: Node3D
@@ -61,6 +61,8 @@ var rock_material: StandardMaterial3D
 
 
 func _ready() -> void:
+	# Run after the vehicle so bridge deformation reads suspension loads from this physics tick.
+	process_physics_priority = 1
 	_load_save()
 	_setup_environment()
 	terrain_root = Node3D.new()
@@ -129,16 +131,27 @@ func _physics_process(delta: float) -> void:
 func _update_vehicle_surface() -> void:
 	if not is_instance_valid(vehicle):
 		return
-	vehicle.set("surface_drag", 0.0)
-	vehicle.set("surface_grip_multiplier", 1.0)
-	for hazard in surface_hazards:
-		var x_start: float = float(hazard["x_start"])
-		var x_end: float = float(hazard["x_end"])
-		var surface_y: float = float(hazard["y"])
-		if vehicle.global_position.x >= x_start and vehicle.global_position.x <= x_end and absf(vehicle.global_position.y - surface_y) < 3.0:
-			vehicle.set("surface_drag", float(hazard["drag"]))
-			vehicle.set("surface_grip_multiplier", float(hazard["grip"]))
-			return
+	var wheel_grips: Array[float] = [1.0, 1.0, 1.0, 1.0]
+	var wheel_drags: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	for wheel_index in range(vehicle.wheel_contact_points.size()):
+		if vehicle.wheel_normal_load[wheel_index] <= 0.5:
+			continue
+		var contact_point: Vector3 = vehicle.wheel_contact_points[wheel_index]
+		var contact_normal: Vector3 = vehicle.wheel_contact_normals[wheel_index]
+		for hazard in surface_hazards:
+			var x_start: float = float(hazard["x_start"])
+			var x_end: float = float(hazard["x_end"])
+			if contact_point.x < x_start or contact_point.x > x_end:
+				continue
+			var progress: float = clampf((contact_point.x - x_start) / maxf(x_end - x_start, 0.001), 0.0, 1.0)
+			var ground_y: float = lerpf(float(hazard["y_start"]), float(hazard["y_end"]), progress)
+			var expected_contact_y: float = ground_y + contact_normal.y * 0.36
+			if absf(contact_point.y - expected_contact_y) <= 0.7:
+				wheel_grips[wheel_index] = float(hazard["grip"])
+				wheel_drags[wheel_index] = float(hazard["drag"])
+				break
+	vehicle.set("wheel_surface_grip", wheel_grips)
+	vehicle.set("wheel_surface_drag", wheel_drags)
 
 
 func _update_soft_bridges(delta: float) -> void:
@@ -169,15 +182,14 @@ func _update_soft_bridges(delta: float) -> void:
 					continue
 				var wheel_x: float = vehicle.wheel_contact_points[wheel_index].x
 				var distance_from_wheel: float = absf(wheel_x - plank_x)
-				var wheel_load_factor: float = clampf(wheel_load / 50.0, 0.0, 1.0)
-				var wheel_influence: float = 0.30 * wheel_load_factor * exp(-pow(distance_from_wheel / 1.45, 2.0))
+				var wheel_load_factor: float = clampf(wheel_load / 45.0, 0.0, 1.0)
+				var wheel_influence: float = 0.38 * wheel_load_factor * exp(-pow(distance_from_wheel / 2.7, 2.0))
 				target_displacement += wheel_influence
-			target_displacement = clampf(target_displacement, 0.0, 0.62)
-		# Lower stiffness and damping let neighboring boards flex together
-		# instead of behaving like a rigid platform.
-		var spring_acceleration: float = (target_displacement - displacement) * 9.0 - spring_velocity * 3.2
+			target_displacement = clampf(target_displacement, 0.0, 0.78)
+		# A broad load profile lets several neighboring boards descend together.
+		var spring_acceleration: float = (target_displacement - displacement) * 12.0 - spring_velocity * 4.2
 		spring_velocity += spring_acceleration * delta
-		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.62)
+		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.78)
 		plank.position.y = base_y - displacement
 		plank_data["displacement"] = displacement
 		plank_data["velocity"] = spring_velocity
@@ -411,7 +423,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
-	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.035
+	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.01
 	var bridge_planks: Array[AnimatableBody3D] = []
 	for i in range(SOFT_BRIDGE_PLANK_COUNT):
 		var progress: float = (float(i) + 0.5) / float(SOFT_BRIDGE_PLANK_COUNT)
@@ -466,9 +478,9 @@ func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: St
 	patch.rotation.z = slope
 	terrain_root.add_child(patch)
 	if kind == "water":
-		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "drag": 13.0, "grip": 0.72})
+		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": y1, "y_end": y2, "drag": 13.0, "grip": 0.72})
 	else:
-		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "drag": 22.0, "grip": 0.58})
+		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": y1, "y_end": y2, "drag": 22.0, "grip": 0.58})
 
 
 func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
