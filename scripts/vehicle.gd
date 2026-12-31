@@ -30,6 +30,7 @@ var camera_rig: Node3D
 var camera_target := Vector3.ZERO
 var body_visual: MeshInstance3D
 var paint_material: StandardMaterial3D
+var headlight_lights: Array[SpotLight3D] = []
 var surface_dirt: float = 0.0
 var engine_level := 0
 var suspension_level := 0
@@ -323,7 +324,25 @@ func _build_vehicle() -> void:
 		_add_box_visual("FrontFender", Vector3(0.82, 0.13, 0.20), Vector3(1.08, 0.25, side * 0.84), paint)
 		_add_box_visual("RearFender", Vector3(0.82, 0.13, 0.20), Vector3(-1.12, 0.25, side * 0.84), paint)
 		_add_box_visual("HeadlightHousing", Vector3(0.10, 0.30, 0.34), Vector3(1.48, 0.57, side * 0.58), dark_paint)
-		_add_sphere_visual("RoundHeadlight", Vector3(1.545, 0.59, side * 0.58), 0.115, metal)
+		var headlamp_material := StandardMaterial3D.new()
+		headlamp_material.albedo_color = Color(0.92, 0.84, 0.58)
+		headlamp_material.emission_enabled = true
+		headlamp_material.emission = Color(1.0, 0.82, 0.48)
+		headlamp_material.emission_energy_multiplier = 0.18
+		_add_sphere_visual("RoundHeadlight", Vector3(1.545, 0.59, side * 0.58), 0.115, headlamp_material)
+		var headlight := SpotLight3D.new()
+		headlight.name = "FunctionalHeadlight"
+		headlight.position = Vector3(1.68, 0.59, side * 0.58)
+		headlight.rotation.y = -PI * 0.5
+		headlight.light_color = Color(1.0, 0.84, 0.58)
+		headlight.light_energy = 3.8
+		headlight.spot_range = 24.0
+		headlight.spot_angle = 32.0
+		headlight.shadow_enabled = false
+		headlight.light_specular = 0.25
+		headlight.visible = false
+		add_child(headlight)
+		headlight_lights.append(headlight)
 		_add_box_visual("TailLight", Vector3(0.09, 0.22, 0.16), Vector3(-1.42, 0.25, side * 0.70), dark_paint)
 
 	# Upright split windshield frame, with a subtle glass panel.
@@ -519,8 +538,14 @@ func set_surface_dirt(amount: float) -> void:
 	surface_dirt = clampf(amount, 0.0, 1.0)
 	if not is_instance_valid(paint_material):
 		return
-	paint_material.albedo_color = Color(0.31, 0.39, 0.22).lerp(Color(0.19, 0.145, 0.085), surface_dirt * 0.72)
-	paint_material.roughness = lerpf(0.82, 0.96, surface_dirt)
+	paint_material.albedo_color = Color(0.31, 0.39, 0.22).lerp(Color(0.105, 0.072, 0.038), surface_dirt * 0.94)
+	paint_material.roughness = lerpf(0.82, 0.98, surface_dirt)
+
+
+func set_headlights_enabled(enabled: bool) -> void:
+	for headlight in headlight_lights:
+		if is_instance_valid(headlight):
+			headlight.visible = enabled
 
 
 func _update_driver_visual(delta: float) -> void:
