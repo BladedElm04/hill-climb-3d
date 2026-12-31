@@ -587,7 +587,7 @@ func set_surface_dirt(amount: float) -> void:
 	# Keep the olive paint intact; build up visible, irregular brown mud deposits.
 	for i in range(mud_splatter_nodes.size()):
 		var patch_material := mud_splatter_materials[i]
-		var patch_alpha: float = clampf((surface_dirt - 0.07) * 1.25, 0.0, 0.78)
+		var patch_alpha: float = clampf((surface_dirt - 0.025) * 1.55, 0.0, 0.92)
 		var patch_color: Color = patch_material.albedo_color
 		patch_color.a = patch_alpha
 		patch_material.albedo_color = patch_color
