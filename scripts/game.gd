@@ -565,7 +565,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	trail_width_change_countdown -= 1
 	visual.material_override = terrain_side_material
 	segment.add_child(visual)
-	_create_track_surface(segment, surface_length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
+	_create_track_surface(segment, x1, y1, x2, y2, trail_width_current)
 
 	# Varied grass clusters grow along the outer shoulders, away from the wheels.
 	for side: float in [-1.0, 1.0]:
@@ -803,28 +803,40 @@ func _add_slab_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d:
 		surface.add_vertex(vertex)
 
 
-func _create_track_surface(parent: Node3D, surface_length: float, center_x: float, slope: float, trail_width: float) -> void:
-	var half_length: float = surface_length * 0.5
-	# The shader uses planar world-space coordinates: X along the route and Z
-	# across the lane. Keep the UVs unwrapped so adjacent segments share a seam.
-	var texture_start_x: float = center_x - half_length * cos(slope)
-	var texture_end_x: float = center_x + half_length * cos(slope)
+func _create_track_surface(parent: Node3D, x1: float, y1: float, x2: float, y2: float, trail_width: float) -> void:
+	# Build the top from the exact world-space endpoints of this terrain segment.
+	# A local Y offset rotated with each segment shifts its ends in X by an amount
+	# that depends on slope, exposing wedge-shaped gaps at sharp hill folds.
+	var start_left_world := Vector3(x1, y1 + 0.05, -6.0)
+	var start_right_world := Vector3(x1, y1 + 0.05, 6.0)
+	var end_right_world := Vector3(x2, y2 + 0.05, 6.0)
+	var end_left_world := Vector3(x2, y2 + 0.05, -6.0)
+	var surface_normal := Vector3(-(y2 - y1), x2 - x1, 0.0).normalized()
 	var ground_material: ShaderMaterial = _build_terrain_material(trail_width)
-	_create_ground_strip(parent, surface_length, texture_start_x, texture_end_x, -6.0, 6.0, ground_material)
+	_create_ground_strip(
+		parent,
+		parent.to_local(start_left_world),
+		parent.to_local(start_right_world),
+		parent.to_local(end_right_world),
+		parent.to_local(end_left_world),
+		x1,
+		x2,
+		surface_normal,
+		ground_material
+	)
 
 
-func _create_ground_strip(parent: Node3D, surface_length: float, texture_start_x: float, texture_end_x: float, z_min: float, z_max: float, material: ShaderMaterial) -> void:
-	var half_length: float = surface_length * 0.5
-	# UVs are world X/Z metres. Do not normalize or wrap them on the CPU:
-	# repeat_enable handles texture tiling while shader edge noise stays continuous.
+func _create_ground_strip(parent: Node3D, start_left: Vector3, start_right: Vector3, end_right: Vector3, end_left: Vector3, texture_start_x: float, texture_end_x: float, surface_normal: Vector3, material: ShaderMaterial) -> void:
+	# UVs use world X/Z metres and remain continuous across independently
+	# generated segments. Shared endpoint positions now match exactly in 3D.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.302, z_min), Vector2(texture_start_x, z_min))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.302, z_max), Vector2(texture_start_x, z_max))
-	_add_ground_vertex(surface, Vector3(half_length, 0.302, z_max), Vector2(texture_end_x, z_max))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.302, z_min), Vector2(texture_start_x, z_min))
-	_add_ground_vertex(surface, Vector3(half_length, 0.302, z_max), Vector2(texture_end_x, z_max))
-	_add_ground_vertex(surface, Vector3(half_length, 0.302, z_min), Vector2(texture_end_x, z_min))
+	_add_ground_vertex(surface, start_left, Vector2(texture_start_x, -6.0), surface_normal)
+	_add_ground_vertex(surface, start_right, Vector2(texture_start_x, 6.0), surface_normal)
+	_add_ground_vertex(surface, end_right, Vector2(texture_end_x, 6.0), surface_normal)
+	_add_ground_vertex(surface, start_left, Vector2(texture_start_x, -6.0), surface_normal)
+	_add_ground_vertex(surface, end_right, Vector2(texture_end_x, 6.0), surface_normal)
+	_add_ground_vertex(surface, end_left, Vector2(texture_end_x, -6.0), surface_normal)
 	surface.generate_tangents()
 	var surface_instance := MeshInstance3D.new()
 	surface_instance.name = "GroundShaderSurface"
@@ -833,8 +845,8 @@ func _create_ground_strip(parent: Node3D, surface_length: float, texture_start_x
 	parent.add_child(surface_instance)
 
 
-func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vector2) -> void:
-	surface.set_normal(Vector3.UP)
+func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vector2, surface_normal: Vector3) -> void:
+	surface.set_normal(surface_normal)
 	surface.set_uv(uv)
 	surface.add_vertex(world_position)
 
@@ -979,7 +991,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 		visual.mesh = _create_slab_side_mesh(surface_length, 0.6, 12.0)
 		visual.material_override = terrain_side_material
 		segment.add_child(visual)
-		_create_track_surface(segment, surface_length, midpoint.x, atan2(point_b.y - point_a.y, point_b.x - point_a.x), 6.0)
+		_create_track_surface(segment, point_a.x, point_a.y, point_b.x, point_b.y, 6.0)
 
 		var collision := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
