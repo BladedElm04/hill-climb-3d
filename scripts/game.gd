@@ -143,7 +143,16 @@ func _ready() -> void:
 		leaf_material.albedo_color = leaf_color
 		leaf_material.roughness = 1.0
 		tree_leaf_materials.append(leaf_material)
-	mud_material = _build_pbr_material(mud_albedo_texture, mud_normal_texture, mud_roughness_texture, 0.72, Vector3(0.48, 0.48, 0.48))
+	mud_material = _build_pbr_material(mud_albedo_texture, mud_normal_texture, mud_roughness_texture, 0.24, Vector3(1.25, 1.25, 1.25))
+	# Mud should read as damp, compact earth rather than glossy plastic or oversized blobs.
+	# Use tighter tiling, restrained normal relief and stable high roughness; the
+	# generated roughness map is intentionally bypassed because its highlights
+	# make this small, flat hazard patch look uneven under the scene lighting.
+	mud_material.albedo_color = Color(0.78, 0.68, 0.56)
+	mud_material.normal_scale = 0.24
+	mud_material.roughness_texture = null
+	mud_material.roughness = 0.96
+	mud_material.metallic = 0.0
 	water_material = ShaderMaterial.new()
 	water_material.shader = WaterShader
 	bridge_material = StandardMaterial3D.new()
