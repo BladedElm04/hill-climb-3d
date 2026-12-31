@@ -204,7 +204,7 @@ func _update_soft_bridges(delta: float) -> void:
 		# Keep the deck supported at its ends so the join to fixed terrain does
 		# not form a sudden drop when the center of the bridge flexes.
 		var edge_distance: int = mini(i, raw_targets.size() - 1 - i)
-		var edge_support: float = lerpf(0.55, 1.0, smoothstep(0.0, 3.0, float(edge_distance)))
+		var edge_support: float = lerpf(0.15, 1.0, smoothstep(0.0, 4.0, float(edge_distance)))
 		target_displacement *= edge_support
 		var neighbor_displacement: float = displacement
 		var displacement_weight: float = 1.0
