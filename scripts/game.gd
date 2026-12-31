@@ -6,6 +6,9 @@ const SEGMENT_LENGTH := 10.0
 const GENERATE_AHEAD := 115.0
 const KEEP_BEHIND := 500.0
 const CHECKPOINT_DISTANCE := 500.0
+# Enable temporarily to replay the same procedural terrain and pickup layout.
+const PHYSICS_TEST_MODE: bool = false
+const PHYSICS_TEST_SEED: int = 20261231
 
 var vehicle: RigidBody3D
 var terrain_root: Node3D
@@ -56,7 +59,10 @@ func _ready() -> void:
 	segment_material = StandardMaterial3D.new()
 	segment_material.albedo_color = Color(0.43, 0.34, 0.23)
 	segment_material.roughness = 1.0
-	rng.randomize()
+	if PHYSICS_TEST_MODE:
+		rng.seed = PHYSICS_TEST_SEED
+	else:
+		rng.randomize()
 	_generate_until(GENERATE_AHEAD)
 	_create_vehicle()
 	_setup_hud()
@@ -354,6 +360,8 @@ func _start_run() -> void:
 	if is_instance_valid(fuel_bar):
 		fuel_bar.max_value = fuel_capacity
 		fuel_bar.value = fuel_capacity
+	if PHYSICS_TEST_MODE:
+		rng.seed = PHYSICS_TEST_SEED
 	_generate_until(GENERATE_AHEAD)
 	_create_vehicle()
 	vehicle.controls_enabled = true
