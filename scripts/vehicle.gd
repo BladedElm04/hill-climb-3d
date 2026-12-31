@@ -258,7 +258,7 @@ func _has_ground_contact() -> bool:
 
 func _build_vehicle() -> void:
 	var chassis := BoxMesh.new()
-	chassis.size = Vector3(2.8, 0.65, 1.5)
+	chassis.size = Vector3(3.2, 0.65, 1.5)
 	body_visual = MeshInstance3D.new()
 	body_visual.mesh = chassis
 	var paint := StandardMaterial3D.new()
@@ -272,13 +272,13 @@ func _build_vehicle() -> void:
 	var body_shape := BoxShape3D.new()
 	# This collider sits inside the visible chassis footprint and above the
 	# normal wheel contact envelope. It should engage only as an impact safeguard.
-	body_shape.size = Vector3(2.25, 0.42, 1.15)
+	body_shape.size = Vector3(2.55, 0.42, 1.15)
 	collision.shape = body_shape
 	collision.position = Vector3(0.0, 0.34, 0.0)
 	add_child(collision)
 	var cabin := MeshInstance3D.new()
 	var cabin_mesh := BoxMesh.new()
-	cabin_mesh.size = Vector3(1.15, 0.65, 1.2)
+	cabin_mesh.size = Vector3(1.3, 0.65, 1.2)
 	cabin.mesh = cabin_mesh
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.12, 0.24, 0.3)
@@ -290,7 +290,7 @@ func _build_vehicle() -> void:
 	var wheel_material := StandardMaterial3D.new()
 	wheel_material.albedo_color = Color(0.055, 0.06, 0.07)
 	wheel_material.roughness = 0.95
-	for x in [-0.92, 0.92]:
+	for x in [-1.15, 1.15]:
 		for z in [-0.68, 0.68]:
 			var anchor := Vector3(x, -0.08, z)
 			wheel_anchors.append(anchor)
