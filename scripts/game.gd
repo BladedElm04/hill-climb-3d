@@ -811,7 +811,7 @@ func _create_track_surface(parent: Node3D, x1: float, y1: float, x2: float, y2: 
 	var start_right_world := Vector3(x1, y1 + 0.05, 6.0)
 	var end_right_world := Vector3(x2, y2 + 0.05, 6.0)
 	var end_left_world := Vector3(x2, y2 + 0.05, -6.0)
-	var surface_normal := Vector3(-(y2 - y1), x2 - x1, 0.0).normalized()
+	var surface_normal := Vector3.UP # Vertices are transformed into the segment's local, slope-aligned space.
 	var ground_material: ShaderMaterial = _build_terrain_material(trail_width)
 	_create_ground_strip(
 		parent,
