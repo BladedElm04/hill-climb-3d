@@ -205,6 +205,8 @@ func _spawn_pickup(x: float, y: float, kind: String) -> void:
 func _create_vehicle() -> void:
 	vehicle = VehicleScript.new()
 	vehicle.name = "PlayerVehicle"
+	vehicle.add_to_group("player_vehicle")
+	vehicle.controls_enabled = false
 	vehicle.position = Vector3(0.0, 1.0, 0.0)
 	vehicle.died.connect(_on_vehicle_died)
 	add_child(vehicle)
@@ -217,7 +219,7 @@ func _apply_upgrades() -> void:
 	vehicle.engine_level = upgrades.engine
 	vehicle.suspension_level = upgrades.suspension
 	vehicle.tire_level = upgrades.tires
-	vehicle.angular_damp = maxf(1.2, 2.2 - upgrades.tires * 0.12)
+	vehicle.angular_damp = maxf(1.2, 2.2 - float(upgrades.tires) * 0.12)
 
 
 func _setup_hud() -> void:
@@ -249,8 +251,8 @@ func _setup_hud() -> void:
 	_make_label(fuel_row, "FUEL", 14)
 	fuel_bar = ProgressBar.new()
 	fuel_bar.custom_minimum_size = Vector2(155, 18)
-	fuel_bar.max_value = 100.0
-	fuel_bar.value = 100.0
+	fuel_bar.max_value = fuel_capacity
+	fuel_bar.value = fuel_capacity
 	fuel_bar.show_percentage = false
 	fuel_row.add_child(fuel_bar)
 	checkpoint_label = _make_label(column, "NEXT CHECKPOINT  500 m", 12)
@@ -347,8 +349,12 @@ func _start_run() -> void:
 	checkpoint_bonus = 25
 	fuel_capacity = 100.0 + upgrades.fuel * 18.0
 	fuel = fuel_capacity
+	if is_instance_valid(fuel_bar):
+		fuel_bar.max_value = fuel_capacity
+		fuel_bar.value = fuel_capacity
 	_generate_until(GENERATE_AHEAD)
 	_create_vehicle()
+	vehicle.controls_enabled = true
 	run_active = true
 	game_finished = false
 	status_label.text = ""
