@@ -248,7 +248,7 @@ func _generate_until(target_x: float) -> void:
 			if rng.randf() < 0.035 + difficulty * 0.035:
 				# Water is reserved for nearly level ground; steeper sections may
 				# receive mud, but never a pool sitting on a hill face.
-				if segment_grade <= 0.12 and rng.randf() < 0.42:
+				if segment_grade <= 0.08 and rng.randf() < 0.42:
 					hazard_kind = "water"
 				else:
 					hazard_kind = "mud"
@@ -588,6 +588,10 @@ func _reset_run() -> void:
 		return
 	best_distance = maxf(best_distance, run_distance)
 	_save_game()
+	Input.action_release("accelerate")
+	Input.action_release("brake")
+	Input.action_release("tilt_left")
+	Input.action_release("tilt_right")
 	_start_run()
 
 
