@@ -554,8 +554,8 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	var length: float = surface_length + 0.5
 	var visual := MeshInstance3D.new()
 	visual.mesh = _create_slab_side_mesh(length, 0.6, 12.0)
-	# The box remains the exact collision/render slab; this thin top surface
-	# provides continuous world-scale UVs without changing gameplay geometry.
+	# Render only the slab sides; the PBR strips below provide the top surface.
+	# The collision remains the original full box and is not changed.
 	if trail_width_change_countdown <= 0:
 		trail_width_target = rng.randf_range(5.5, 7.5)
 		trail_width_change_countdown = rng.randi_range(3, 7)
@@ -563,7 +563,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	trail_width_change_countdown -= 1
 	visual.material_override = terrain_side_material
 	segment.add_child(visual)
-	_create_track_surface(segment, surface_length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
+	_create_track_surface(segment, length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
 
 	# Varied grass clusters grow along the outer shoulders, away from the wheels.
 	for side: float in [-1.0, 1.0]:
