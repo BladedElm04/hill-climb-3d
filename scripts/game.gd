@@ -1110,23 +1110,22 @@ func _build_irregular_surface_mesh(center_x: float, center_y: float, slope: floa
 		if ring_index == 0:
 			for point_index in range(segments):
 				var next_index: int = (point_index + 1) % segments
-				_add_colored_surface_triangle(surface, center, ring_vertices[point_index], ring_vertices[next_index], 1.0, ring_alpha, center_x, center_z, radius_x, radius_z)
+				_add_colored_surface_triangle(surface, center, ring_vertices[point_index], ring_vertices[next_index], 1.0, ring_alpha, ring_alpha, center_x, center_z, radius_x, radius_z)
 		else:
 			for point_index in range(segments):
 				var next_index: int = (point_index + 1) % segments
-				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[point_index], ring_vertices[next_index], previous_alpha, ring_alpha, center_x, center_z, radius_x, radius_z)
-				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[next_index], previous_ring[next_index], previous_alpha, ring_alpha, center_x, center_z, radius_x, radius_z)
+				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[point_index], ring_vertices[next_index], previous_alpha, ring_alpha, ring_alpha, center_x, center_z, radius_x, radius_z)
+				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[next_index], previous_ring[next_index], previous_alpha, ring_alpha, previous_alpha, center_x, center_z, radius_x, radius_z)
 		previous_ring = ring_vertices
 		previous_alpha = ring_alpha
 	return surface.commit()
 
 
-func _add_colored_surface_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, alpha_a: float, alpha_b: float, center_x: float, center_z: float, radius_x: float, radius_z: float) -> void:
-	var center_alpha: float = (alpha_a + alpha_b) * 0.5
+func _add_colored_surface_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, alpha_a: float, alpha_b: float, alpha_c: float, center_x: float, center_z: float, radius_x: float, radius_z: float) -> void:
 	var surface_normal: Vector3 = (b - a).cross(c - a).normalized()
 	if surface_normal.y < 0.0:
 		surface_normal = -surface_normal
-	for vertex_data in [[a, alpha_a], [b, alpha_b], [c, center_alpha]]:
+	for vertex_data in [[a, alpha_a], [b, alpha_b], [c, alpha_c]]:
 		var vertex: Vector3 = vertex_data[0]
 		var alpha: float = float(vertex_data[1])
 		var uv := Vector2(
@@ -1143,7 +1142,29 @@ func _update_visual_effects(delta: float) -> void:
 	if not is_instance_valid(vehicle) or not run_active:
 		return
 	var speed: float = absf(vehicle.linear_velocity.x)
+	var surface_particle_color := Color(0.43, 0.29, 0.17, 0.52)
+	var wet_contact: bool = false
+	var water_contact: bool = false
+	for wheel_index in range(vehicle.wheel_contact_points.size()):
+		if vehicle.wheel_normal_load[wheel_index] <= 0.5:
+			continue
+		var contact: Vector3 = vehicle.wheel_contact_points[wheel_index]
+		for hazard in surface_hazards:
+			if contact.x < float(hazard["x_start"]) or contact.x > float(hazard["x_end"]):
+				continue
+			var progress: float = clampf((contact.x - float(hazard["x_start"])) / maxf(float(hazard["x_end"]) - float(hazard["x_start"]), 0.001), 0.0, 1.0)
+			var ground_y: float = lerpf(float(hazard["y_start"]), float(hazard["y_end"]), progress)
+			if absf(contact.y - ground_y) > 0.8:
+				continue
+			wet_contact = true
+			water_contact = str(hazard.get("kind", "mud")) == "water"
+			break
+		if wet_contact:
+			break
+	if wet_contact:
+		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62) if not water_contact else Color(0.20, 0.55, 0.62, 0.62)
 	if is_instance_valid(dust_particles):
+		dust_particles.color = surface_particle_color
 		dust_particles.amount_ratio = clampf((speed - 2.0) / 15.0, 0.0, 0.82)
 		dust_particles.emitting = vehicle.grounded_wheels > 0 and speed > 2.0
 	tire_mark_timer -= delta
@@ -1432,6 +1453,7 @@ func _on_pickup_collected(kind: String) -> void:
 		_animate_status_feedback(Color(0.36, 1.0, 0.42))
 	_save_game()
 	if kind == "coin":
+		status_label.text = "+1 COIN"
 		_animate_status_feedback(Color(1.0, 0.78, 0.18))
 
 
