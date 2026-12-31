@@ -337,7 +337,6 @@ func _build_vehicle() -> void:
 		headlight.name = "FunctionalHeadlight"
 		headlight.position = Vector3(1.66, 0.43, side * 0.58)
 		# Aim slightly downward so the beam lands on the textured trail just ahead of the tires.
-		headlight.rotation = Vector3(0.0, -PI * 0.5, -0.24)
 		headlight.light_color = Color(1.0, 0.84, 0.58)
 		headlight.light_energy = 5.2
 		headlight.spot_range = 17.0
@@ -346,6 +345,7 @@ func _build_vehicle() -> void:
 		headlight.light_specular = 0.25
 		headlight.visible = false
 		add_child(headlight)
+		headlight.look_at(headlight.global_position + Vector3(1.0, -0.28, 0.0), Vector3.UP)
 		headlight_lights.append(headlight)
 		_add_box_visual("TailLight", Vector3(0.09, 0.22, 0.16), Vector3(-1.42, 0.25, side * 0.70), dark_paint)
 
@@ -587,7 +587,9 @@ func set_surface_dirt(amount: float) -> void:
 	for i in range(mud_splatter_nodes.size()):
 		var patch_material := mud_splatter_materials[i]
 		var patch_alpha: float = clampf((surface_dirt - 0.07) * 1.25, 0.0, 0.78)
-		patch_material.albedo_color.a = patch_alpha
+		var patch_color: Color = patch_material.albedo_color
+		patch_color.a = patch_alpha
+		patch_material.albedo_color = patch_color
 		mud_splatter_nodes[i].visible = surface_dirt > 0.07
 
 
