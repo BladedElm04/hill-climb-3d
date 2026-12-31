@@ -47,6 +47,10 @@ var turbo_charge: float = 0.0
 var turbo_active: bool = false
 var wheel_surface_drag: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var wheel_surface_grip: Array[float] = [1.0, 1.0, 1.0, 1.0]
+var driver_visual_root: Node3D
+var driver_head_root: Node3D
+var driver_previous_vertical_velocity: float = 0.0
+var driver_visual_tilt: float = 0.0
 
 
 func _ready() -> void:
@@ -165,6 +169,7 @@ func _physics_process(delta: float) -> void:
 		died.emit("ROLLOVER")
 
 func _process(delta: float) -> void:
+	_update_driver_visual(delta)
 	if not is_instance_valid(camera_rig):
 		return
 	var target := global_position + Vector3(0.0, 0.9, 0.0)
@@ -322,19 +327,34 @@ func _build_vehicle() -> void:
 	for side: float in [-1.0, 1.0]:
 		_add_box_visual("RollBarLeg", Vector3(0.11, 0.86, 0.11), Vector3(-1.12, 0.91, side * 0.70), dark_paint, -0.08)
 
-	# Seats and a simple, clearly visible low-poly driver.
+	# Seats and a more readable stylized driver. The character is grouped
+	# under a visual pivot so bumps can animate him without affecting physics.
 	_add_box_visual("DriverSeatBase", Vector3(0.62, 0.16, 0.60), Vector3(-0.43, 0.43, 0.0), seat_material)
 	_add_box_visual("DriverSeatBack", Vector3(0.18, 0.68, 0.60), Vector3(-0.72, 0.77, 0.0), seat_material, -0.12)
 	_add_box_visual("PassengerSeatBase", Vector3(0.62, 0.16, 0.48), Vector3(-0.43, 0.43, -0.48), seat_material)
 	_add_box_visual("PassengerSeatBack", Vector3(0.18, 0.68, 0.48), Vector3(-0.72, 0.77, -0.48), seat_material, -0.12)
-	_add_capsule_visual("DriverTorso", Vector3(-0.25, 0.91, 0.30), 0.22, 0.58, clothes, -0.10)
-	_add_sphere_visual("DriverHead", Vector3(-0.16, 1.38, 0.30), 0.205, skin)
-	_add_sphere_visual("DriverHair", Vector3(-0.18, 1.49, 0.30), 0.18, hair)
-	_add_box_visual("DriverLegs", Vector3(0.48, 0.19, 0.38), Vector3(0.02, 0.53, 0.30), pants, -0.12)
-	_add_box_visual("DriverLeftArm", Vector3(0.48, 0.13, 0.14), Vector3(0.13, 0.99, 0.49), clothes, -0.34)
-	_add_box_visual("DriverRightArm", Vector3(0.48, 0.13, 0.14), Vector3(0.13, 0.99, 0.11), clothes, -0.34)
-	_add_sphere_visual("DriverHandLeft", Vector3(0.36, 0.82, 0.49), 0.075, skin)
-	_add_sphere_visual("DriverHandRight", Vector3(0.36, 0.82, 0.11), 0.075, skin)
+	driver_visual_root = Node3D.new()
+	driver_visual_root.name = "DriverVisualRoot"
+	driver_visual_root.position = Vector3(-0.25, 0.95, 0.30)
+	add_child(driver_visual_root)
+	_add_capsule_visual("DriverTorso", Vector3.ZERO, 0.23, 0.62, clothes, -0.08, driver_visual_root)
+	_add_box_visual("DriverJacketFront", Vector3(0.30, 0.34, 0.035), Vector3(0.13, -0.03, 0.0), clothes, -0.08, driver_visual_root)
+	_add_box_visual("DriverCollar", Vector3(0.19, 0.08, 0.30), Vector3(0.02, 0.27, 0.0), dark_paint, -0.08, driver_visual_root)
+	_add_box_visual("DriverLegs", Vector3(0.49, 0.20, 0.42), Vector3(0.22, -0.39, 0.0), pants, -0.10, driver_visual_root)
+	_add_capsule_visual("DriverArmNear", Vector3(0.19, -0.02, 0.19), 0.075, 0.47, clothes, 1.00, driver_visual_root)
+	_add_capsule_visual("DriverArmFar", Vector3(0.19, -0.02, -0.19), 0.075, 0.47, clothes, 1.00, driver_visual_root)
+	_add_sphere_visual("DriverHandNear", Vector3(0.43, -0.15, 0.19), 0.078, skin, driver_visual_root)
+	_add_sphere_visual("DriverHandFar", Vector3(0.43, -0.15, -0.19), 0.078, skin, driver_visual_root)
+	driver_head_root = Node3D.new()
+	driver_head_root.name = "DriverHeadPivot"
+	driver_head_root.position = Vector3(0.06, 0.43, 0.0)
+	driver_visual_root.add_child(driver_head_root)
+	_add_sphere_visual("DriverHead", Vector3.ZERO, 0.205, skin, driver_head_root)
+	_add_sphere_visual("DriverHair", Vector3(-0.035, 0.105, 0.0), 0.178, hair, driver_head_root)
+	_add_sphere_visual("DriverEyeNear", Vector3(0.155, 0.035, 0.105), 0.034, Color.WHITE if false else skin, driver_head_root)
+	_add_sphere_visual("DriverEyeFar", Vector3(0.155, 0.035, -0.105), 0.034, skin, driver_head_root)
+	_add_sphere_visual("DriverNose", Vector3(0.195, -0.025, 0.0), 0.045, skin, driver_head_root)
+	_add_box_visual("DriverMouth", Vector3(0.025, 0.018, 0.075), Vector3(0.18, -0.085, 0.0), hair, 0.0, driver_head_root)
 	_add_torus_visual("SteeringWheel", Vector3(0.40, 0.83, 0.30), 0.17, 0.205, dark_paint)
 
 	# Keep the original safety collider and all four physical wheel anchors unchanged.
@@ -346,25 +366,56 @@ func _build_vehicle() -> void:
 	add_child(collision)
 
 	var wheel_material := StandardMaterial3D.new()
-	wheel_material.albedo_color = Color(0.055, 0.06, 0.07)
-	wheel_material.roughness = 0.95
+	wheel_material.albedo_color = Color(0.035, 0.042, 0.045)
+	wheel_material.roughness = 0.98
+	var tread_material := StandardMaterial3D.new()
+	tread_material.albedo_color = Color(0.075, 0.082, 0.078)
+	tread_material.roughness = 1.0
+	var rim_material := StandardMaterial3D.new()
+	rim_material.albedo_color = Color(0.48, 0.50, 0.45)
+	rim_material.metallic = 0.48
+	rim_material.roughness = 0.52
+	var hub_material := StandardMaterial3D.new()
+	hub_material.albedo_color = Color(0.16, 0.18, 0.16)
+	hub_material.metallic = 0.35
+	hub_material.roughness = 0.72
 	for x in [-1.125, 1.125]:
 		for z in [-0.68, 0.68]:
 			var anchor := Vector3(x, -0.08, z)
 			wheel_anchors.append(anchor)
 			var wheel_pivot := Node3D.new()
+			wheel_pivot.name = "WheelPivot"
 			wheel_pivot.position = anchor + Vector3.DOWN * SUSPENSION_REST_LENGTH
 			add_child(wheel_pivot)
-			var wheel := MeshInstance3D.new()
-			var wheel_mesh := CylinderMesh.new()
-			wheel_mesh.top_radius = VISUAL_WHEEL_RADIUS
-			wheel_mesh.bottom_radius = VISUAL_WHEEL_RADIUS
-			wheel_mesh.height = 0.34
-			wheel_mesh.radial_segments = 32
-			wheel.mesh = wheel_mesh
-			wheel.material_override = wheel_material
-			wheel.rotation.x = PI / 2.0
-			wheel_pivot.add_child(wheel)
+			var tire := MeshInstance3D.new()
+			var tire_mesh := CylinderMesh.new()
+			tire_mesh.top_radius = VISUAL_WHEEL_RADIUS
+			tire_mesh.bottom_radius = VISUAL_WHEEL_RADIUS
+			tire_mesh.height = 0.36
+			tire_mesh.radial_segments = 40
+			tire.mesh = tire_mesh
+			tire.material_override = wheel_material
+			tire.rotation.x = PI / 2.0
+			wheel_pivot.add_child(tire)
+			# Chunky raised tread blocks make rotation legible even at game scale.
+			for tread_index in range(20):
+				var angle := TAU * float(tread_index) / 20.0
+				var tread := MeshInstance3D.new()
+				var tread_mesh := BoxMesh.new()
+				tread_mesh.size = Vector3(0.145, 0.105, 0.39)
+				tread.mesh = tread_mesh
+				tread.material_override = tread_material
+				tread.position = Vector3(cos(angle) * 0.414, sin(angle) * 0.414, 0.0)
+				tread.rotation.z = angle
+				wheel_pivot.add_child(tread)
+			# Both sidewalls receive a raised ring and a simple steel rim.
+			for side: float in [-1.0, 1.0]:
+				_add_torus_visual("TireSidewallRing", Vector3(0.0, 0.0, side * 0.185), 0.265, 0.345, tread_material, wheel_pivot)
+				_add_cylinder_visual("SteelRim", Vector3(0.0, 0.0, side * 0.194), 0.255, 0.045, rim_material, wheel_pivot)
+				_add_cylinder_visual("WheelHub", Vector3(0.0, 0.0, side * 0.222), 0.105, 0.055, hub_material, wheel_pivot)
+				for lug_index in range(6):
+					var lug_angle := TAU * float(lug_index) / 6.0
+					_add_sphere_visual("WheelLug", Vector3(cos(lug_angle) * 0.17, sin(lug_angle) * 0.17, side * 0.225), 0.022, hub_material, wheel_pivot)
 			wheel_nodes.append(wheel_pivot)
 
 	camera_rig = Node3D.new()
@@ -378,7 +429,21 @@ func _build_vehicle() -> void:
 	camera_rig.add_child(camera)
 
 
-func _add_box_visual(part_name: String, size: Vector3, part_position: Vector3, material: Material, rotation_z: float = 0.0) -> MeshInstance3D:
+func _update_driver_visual(delta: float) -> void:
+	if not is_instance_valid(driver_visual_root):
+		return
+	var vertical_acceleration := (linear_velocity.y - driver_previous_vertical_velocity) / maxf(delta, 0.001)
+	driver_previous_vertical_velocity = linear_velocity.y
+	# Counter-lean on climbs/landings, plus a small suspension-like body bob.
+	var target_tilt := clampf(-angular_velocity.z * 0.105 - vertical_acceleration * 0.0018, -0.30, 0.30)
+	driver_visual_tilt = lerpf(driver_visual_tilt, target_tilt, minf(delta * 7.5, 1.0))
+	driver_visual_root.rotation.z = driver_visual_tilt
+	driver_visual_root.position.y = 0.95 + clampf(-vertical_acceleration * 0.0012, -0.065, 0.065)
+	if is_instance_valid(driver_head_root):
+		driver_head_root.rotation.z = -driver_visual_tilt * 0.32
+
+
+func _add_box_visual(part_name: String, size: Vector3, part_position: Vector3, material: Material, rotation_z: float = 0.0, parent: Node3D = null) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -387,11 +452,11 @@ func _add_box_visual(part_name: String, size: Vector3, part_position: Vector3, m
 	part.material_override = material
 	part.position = part_position
 	part.rotation.z = rotation_z
-	add_child(part)
+	(parent if parent != null else self).add_child(part)
 	return part
 
 
-func _add_sphere_visual(part_name: String, part_position: Vector3, radius: float, material: Material) -> MeshInstance3D:
+func _add_sphere_visual(part_name: String, part_position: Vector3, radius: float, material: Material, parent: Node3D = null) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
@@ -402,11 +467,11 @@ func _add_sphere_visual(part_name: String, part_position: Vector3, radius: float
 	part.mesh = mesh
 	part.material_override = material
 	part.position = part_position
-	add_child(part)
+	(parent if parent != null else self).add_child(part)
 	return part
 
 
-func _add_capsule_visual(part_name: String, part_position: Vector3, radius: float, height: float, material: Material, rotation_z: float = 0.0) -> MeshInstance3D:
+func _add_capsule_visual(part_name: String, part_position: Vector3, radius: float, height: float, material: Material, rotation_z: float = 0.0, parent: Node3D = null) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
@@ -418,11 +483,11 @@ func _add_capsule_visual(part_name: String, part_position: Vector3, radius: floa
 	part.material_override = material
 	part.position = part_position
 	part.rotation.z = rotation_z
-	add_child(part)
+	(parent if parent != null else self).add_child(part)
 	return part
 
 
-func _add_torus_visual(part_name: String, part_position: Vector3, inner_radius: float, outer_radius: float, material: Material) -> MeshInstance3D:
+func _add_torus_visual(part_name: String, part_position: Vector3, inner_radius: float, outer_radius: float, material: Material, parent: Node3D = null) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	var mesh := TorusMesh.new()
 	mesh.inner_radius = inner_radius
@@ -434,5 +499,21 @@ func _add_torus_visual(part_name: String, part_position: Vector3, inner_radius: 
 	part.material_override = material
 	part.position = part_position
 	part.rotation.x = PI / 2.0
-	add_child(part)
+	(parent if parent != null else self).add_child(part)
+	return part
+
+
+func _add_cylinder_visual(part_name: String, part_position: Vector3, radius: float, height: float, material: Material, parent: Node3D = null) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 32
+	part.name = part_name
+	part.mesh = mesh
+	part.material_override = material
+	part.position = part_position
+	part.rotation.x = PI / 2.0
+	(parent if parent != null else self).add_child(part)
 	return part
