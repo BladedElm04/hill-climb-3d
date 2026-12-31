@@ -10,7 +10,6 @@ const MIN_SPRING_STIFFNESS: float = 28.0
 const MAX_SPRING_STIFFNESS: float = 62.0
 const MIN_SPRING_DAMPING: float = 3.8
 const MAX_SPRING_DAMPING: float = 8.0
-const MAX_SUSPENSION_TENSION: float = 18.0
 const WHEEL_INERTIA: float = 0.32
 
 var wheel_nodes: Array[Node3D] = []
@@ -182,16 +181,16 @@ func _apply_suspension(delta: float) -> int:
 		var contact_point: Vector3 = hit.position + normal * WHEEL_RADIUS
 		var offset: Vector3 = contact_point - global_position
 		var point_velocity: Vector3 = linear_velocity + angular_velocity.cross(offset)
-		# The spring resists compression and extension; the lower tension clamp
-		# prevents the wheel from pulling the chassis sharply toward the ground.
-		var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, -MAX_SUSPENSION_TENSION, 110.0)
-		if absf(spring_force) > 0.5:
+		# Suspension is compression-only: it must not pull the chassis toward
+		# the terrain when a wheel is extending over a crest or during takeoff.
+		var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, 0.0, 110.0)
+		if spring_force > 0.5:
 			apply_force(normal * spring_force, offset)
-		wheel_normal_load[i] = maxf(spring_force, 0.0)
-		wheel_contact_points[i] = contact_point
-		wheel_contact_normals[i] = normal
-		contacts += 1
-		normal_sum += normal
+			wheel_normal_load[i] = spring_force
+			wheel_contact_points[i] = contact_point
+			wheel_contact_normals[i] = normal
+			contacts += 1
+			normal_sum += normal
 		var target_position: Vector3 = to_local(contact_point)
 		var visual_follow: float = minf(delta * 18.0, 1.0)
 		wheel_nodes[i].position = wheel_nodes[i].position.lerp(target_position, visual_follow)
