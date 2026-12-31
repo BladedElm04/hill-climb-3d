@@ -118,7 +118,6 @@ func _ready() -> void:
 	process_physics_priority = 1
 	_load_save()
 	_setup_environment()
-	_setup_2d_backdrop()
 	terrain_root = Node3D.new()
 	terrain_root.name = "GeneratedTerrain"
 	add_child(terrain_root)
@@ -429,34 +428,6 @@ func _update_soft_bridges(delta: float) -> void:
 		cable.scale.y = rope_length * 0.5
 		retained_ropes.append(rope_data)
 	soft_bridge_rope_segments = retained_ropes
-
-
-func _setup_2d_backdrop() -> void:
-	# Lightweight screen-space scenery replaces distant 3D mountain and valley meshes.
-	var layer := CanvasLayer.new()
-	layer.name = "Distant2DBackdrop"
-	layer.layer = -1
-	add_child(layer)
-	backdrop_sky = ColorRect.new()
-	backdrop_sky.name = "SkyColor"
-	backdrop_sky.color = Color(0.43, 0.68, 0.86)
-	backdrop_sky.size = Vector2(1280.0, 720.0)
-	layer.add_child(backdrop_sky)
-	backdrop_far = Polygon2D.new()
-	backdrop_far.name = "FarMountainSilhouette"
-	backdrop_far.polygon = PackedVector2Array([Vector2(0,420),Vector2(95,350),Vector2(185,395),Vector2(315,300),Vector2(440,385),Vector2(560,325),Vector2(700,405),Vector2(845,315),Vector2(990,390),Vector2(1110,330),Vector2(1280,400),Vector2(1280,720),Vector2(0,720)])
-	backdrop_far.color = Color(0.34, 0.48, 0.48)
-	layer.add_child(backdrop_far)
-	backdrop_mid = Polygon2D.new()
-	backdrop_mid.name = "MidMountainSilhouette"
-	backdrop_mid.polygon = PackedVector2Array([Vector2(0,485),Vector2(120,410),Vector2(250,455),Vector2(390,385),Vector2(520,470),Vector2(675,400),Vector2(820,475),Vector2(965,405),Vector2(1110,465),Vector2(1280,415),Vector2(1280,720),Vector2(0,720)])
-	backdrop_mid.color = Color(0.22, 0.37, 0.30)
-	layer.add_child(backdrop_mid)
-	backdrop_near = Polygon2D.new()
-	backdrop_near.name = "ForestHorizonSilhouette"
-	backdrop_near.polygon = PackedVector2Array([Vector2(0,540),Vector2(85,495),Vector2(170,530),Vector2(285,475),Vector2(400,535),Vector2(535,485),Vector2(670,545),Vector2(800,490),Vector2(940,545),Vector2(1080,485),Vector2(1190,535),Vector2(1280,500),Vector2(1280,720),Vector2(0,720)])
-	backdrop_near.color = Color(0.13, 0.27, 0.16)
-	layer.add_child(backdrop_near)
 
 
 func _setup_environment() -> void:
