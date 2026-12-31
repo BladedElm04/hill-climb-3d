@@ -124,13 +124,13 @@ func _ready() -> void:
 	rock_albedo_texture = RockAlbedo
 	rock_normal_texture = RockNormal
 	rock_roughness_texture = RockRoughness
-	dirt_ground_material = _build_pbr_material(dirt_ground_texture, null, null, 0.0, Vector3(0.55, 0.55, 0.55))
-	dirt_ground_material.albedo_color = Color(0.78, 0.78, 0.78, 1.0)
+	dirt_ground_material = _build_pbr_material(dirt_ground_texture, null, null, 0.0, Vector3.ONE)
+	dirt_ground_material.albedo_color = Color.WHITE
 	dirt_ground_material.roughness = 1.0
 	grass_ground_material = _build_pbr_material(grass_ground_texture, null, null, 0.0, Vector3(0.55, 0.55, 0.55))
-	grass_ground_material.albedo_color = Color(0.78, 0.78, 0.78, 1.0)
+	grass_ground_material.albedo_color = Color.WHITE
 	grass_ground_material.roughness = 1.0
-	print("[PBR] Ground albedo-only test | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size(), " | UV scale: 0.25 | normal maps disabled temporarily")
+	print("[PBR] Ground albedo-only test | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size(), " | bounded local UVs, 5m texture repeat | normal maps disabled temporarily")
 	terrain_side_material = StandardMaterial3D.new()
 	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
 	terrain_side_material.roughness = 0.98
@@ -799,12 +799,12 @@ func _create_ground_strip(parent: Node3D, segment_length: float, texture_start_x
 	var half_length: float = segment_length * 0.5
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_max), Vector2(texture_start_x, -z_max) )
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) )
+	_add_ground_vertex(surface, Vector3(-half_length, 0.315, z_min), Vector2(fposmod(texture_start_x, 5.0) / 5.0, -z_min / 5.0))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.315, z_max), Vector2(fposmod(texture_start_x, 5.0) / 5.0, -z_max / 5.0) )
+	_add_ground_vertex(surface, Vector3(half_length, 0.315, z_max), Vector2(fposmod(texture_start_x + segment_length * cos(slope), 5.0) / 5.0, -z_max / 5.0) )
 	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) )
 	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) )
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_min), Vector2(texture_start_x + segment_length * cos(slope), -z_min) )
+	_add_ground_vertex(surface, Vector3(half_length, 0.315, z_min), Vector2(fposmod(texture_start_x + segment_length * cos(slope), 5.0) / 5.0, -z_min / 5.0) )
 	surface.generate_tangents()
 	var surface_instance := MeshInstance3D.new()
 	surface_instance.name = "GroundPBRStrip"
