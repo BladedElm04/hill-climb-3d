@@ -125,7 +125,7 @@ func _physics_process(delta: float) -> void:
 
 	# Air controls change pitch; on the ground, brake input drives the vehicle in reverse.
 	if not grounded:
-		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 7.0 - angular_velocity.z * 0.8))
+		apply_torque(Vector3(0.0, 0.0, (brake - throttle) * 7.0 - angular_velocity.z * 0.8))
 	else:
 		# Keep only light rotational damping so suspension and landings can rock the chassis.
 		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 0.75))
