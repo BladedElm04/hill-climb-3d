@@ -134,10 +134,3 @@ void fragment() {
 		ALBEDO = ground_color;
 	}
 }
-
-// Explicit diffuse response keeps the sampled ground maps responsive to spotlights,
-// including the vehicle headlights, on the Compatibility renderer.
-void light() {
-	float lambert = max(dot(NORMAL, LIGHT), 0.0);
-	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * lambert * ATTENUATION;
-}
