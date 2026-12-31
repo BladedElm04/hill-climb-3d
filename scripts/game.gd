@@ -1166,7 +1166,6 @@ func _update_visual_effects(delta: float) -> void:
 		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62) if not water_contact else Color(0.20, 0.55, 0.62, 0.62)
 	if is_instance_valid(dust_particles):
 		dust_particles.color = surface_particle_color
-		dust_particles.amount_ratio = clampf((speed - 2.0) / 15.0, 0.0, 0.82)
 		dust_particles.emitting = vehicle.grounded_wheels > 0 and speed > 2.0
 	tire_mark_timer -= delta
 	if tire_mark_timer > 0.0 or speed < 3.0:
