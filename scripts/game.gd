@@ -554,13 +554,10 @@ func _build_dirt_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-func _build_terrain_texture(trail_width: float) -> ImageTexture:
-	# Texture coordinates span the whole top face of a 10 x 12 m terrain slab.
-	# X runs along the road;func _build_terrain_material(trail_width: float) -> StandardMaterial3D:
+func _build_terrain_material(trail_width: float) -> StandardMaterial3D:
 	const texture_width: int = 1024
 	const texture_height: int = 512
 	var albedo_image: Image = Image.create(texture_width, texture_height, false, Image.FORMAT_RGBA8)
-	var height_image: Image = Image.create(texture_width, texture_height, false, Image.FORMAT_RF)
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(texture_width * texture_height)
 	var texture_rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -600,14 +597,8 @@ func _build_terrain_texture(trail_width: float) -> ImageTexture:
 			)
 			albedo_image.set_pixel(x, y, dirt_color.lerp(grass_color, blend))
 			var height_noise: float = (fine_noise - 0.5) * 0.012
-			var gravel_shape: float = 0.0
-			if blend < 0.5:
-				gravel_shape = (coarse_noise - 0.5) * 0.018
-			else:
-				gravel_shape = (coarse_noise - 0.5) * 0.006
+			var gravel_shape: float = (coarse_noise - 0.5) * (0.018 if blend < 0.5 else 0.006)
 			heights[x * texture_height + y] = height_noise + gravel_shape
-	# Convert the fine height field into a tangent-space normal map. This adds
-	# small stones, compacted dirt and grass-fiber relief without extra geometry.
 	var normal_image: Image = Image.create(texture_width, texture_height, false, Image.FORMAT_RGBA8)
 	for x: int in range(texture_width):
 		var left_x: int = maxi(x - 1, 0)
@@ -626,7 +617,12 @@ func _build_terrain_texture(trail_width: float) -> ImageTexture:
 	material.normal_scale = 0.55
 	material.roughness = 1.0
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	return materialt_count):
+	return material
+
+
+func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
+	var tuft_count: int = rng.randi_range(1, 2)
+	for tuft_index: int in range(tuft_count):
 		var tuft_root: Node3D = Node3D.new()
 		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.42, segment_length * 0.42), 0.08, side * rng.randf_range(4.65, 5.75))
 		parent.add_child(tuft_root)
