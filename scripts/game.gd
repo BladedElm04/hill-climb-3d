@@ -101,8 +101,9 @@ var world_environment: Environment
 var sky_visual: ProceduralSkyMaterial
 var sun_light: DirectionalLight3D
 var rain_particles: CPUParticles3D
-var environment_clock: float = 105.0
+var environment_clock: float = 25.0
 var weather_clock: float = 0.0
+var weather_initialized: bool = false
 var weather_target: float = 0.0
 var rain_strength: float = 0.0
 var vehicle_dirt: float = 0.0
@@ -483,11 +484,14 @@ func _setup_environment() -> void:
 func _update_environment_cycle(delta: float) -> void:
 	environment_clock = fposmod(environment_clock + delta, 210.0)
 	weather_clock += delta
-	if weather_clock >= 72.0:
+	if not weather_initialized:
+		weather_initialized = true
+		weather_target = 1.0
+	if weather_clock >= 38.0:
 		weather_clock = 0.0
 		var weather_roll: float = rng.randf()
-		weather_target = 1.0 if weather_roll < 0.34 else (0.42 if weather_roll < 0.66 else 0.0)
-	rain_strength = lerpf(rain_strength, weather_target, minf(delta * 0.12, 1.0))
+		weather_target = 1.0 if weather_roll < 0.48 else (0.42 if weather_roll < 0.78 else 0.0)
+	rain_strength = lerpf(rain_strength, weather_target, minf(delta * 0.42, 1.0))
 	var day_phase: float = environment_clock / 210.0
 	var sun_height: float = sin(day_phase * TAU - PI * 0.5)
 	var daylight: float = clampf((sun_height + 0.16) / 0.72, 0.06, 1.0)
@@ -576,11 +580,11 @@ func _generate_until(target_x: float) -> void:
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
-			var hazard_chance: float = (0.035 + difficulty * 0.035) * (1.0 + rain_strength * 1.65)
-			if rng.randf() < hazard_chance:
-				# Water remains on nearly level ground; rain increases both
-				# muddy patches and shallow clear-water crossings.
-				if segment_grade <= 0.08 and rng.randf() < 0.42 + rain_strength * 0.22:
+			var water_crossing_due: bool = segment_grade <= 0.08 and fposmod(next_x, 330.0) < SEGMENT_LENGTH
+			var hazard_chance: float = (0.075 + difficulty * 0.035) * (1.0 + rain_strength * 2.0)
+			if water_crossing_due or rng.randf() < hazard_chance:
+				# Guarantee occasional shallow water crossings on level sections.
+				if segment_grade <= 0.08 and (water_crossing_due or rng.randf() < 0.52 + rain_strength * 0.25):
 					hazard_kind = "water"
 				else:
 					hazard_kind = "mud"
@@ -1237,11 +1241,13 @@ func _update_visual_effects(delta: float) -> void:
 		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62) if not water_contact else Color(0.20, 0.55, 0.62, 0.62)
 	# Mud gradually coats the body; rain washes it slowly and clear water cleans faster.
 	if wet_contact and water_contact:
-		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * 0.62)
+		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * 1.35)
 	elif wet_contact:
-		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.16)
-	elif rain_strength > 0.12:
-		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * rain_strength * 0.035)
+		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.72)
+	elif vehicle.grounded_wheels > 0:
+		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.055)
+	if rain_strength > 0.12:
+		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * rain_strength * 0.12)
 	if vehicle.has_method("set_surface_dirt"):
 		vehicle.call("set_surface_dirt", vehicle_dirt)
 	for wheel_index in range(mini(2, dust_particles.size())):
