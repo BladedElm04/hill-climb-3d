@@ -4,7 +4,7 @@ const VehicleScript = preload("res://scripts/vehicle.gd")
 const PickupScript = preload("res://scripts/pickup.gd")
 const SEGMENT_LENGTH := 10.0
 const GENERATE_AHEAD := 115.0
-const KEEP_BEHIND := 35.0
+const KEEP_BEHIND := 500.0
 const CHECKPOINT_DISTANCE := 500.0
 
 var vehicle: RigidBody3D
@@ -124,7 +124,7 @@ func _generate_until(target_x: float) -> void:
 			# then a steep downhill and closely spaced rolling bumps.
 			var section := fposmod(next_x, 420.0)
 			if section > 55.0 and section < 125.0:
-				target_slope += 0.20 + difficulty * 0.22
+				target_slope += 0.12 + difficulty * 0.08
 			elif section > 125.0 and section < 155.0:
 				target_slope -= 0.28 + difficulty * 0.12
 			elif section > 155.0 and section < 215.0:
@@ -134,7 +134,8 @@ func _generate_until(target_x: float) -> void:
 			elif section > 300.0 and section < 365.0:
 				target_slope += sin((section - 300.0) / 7.0) * (0.20 + difficulty * 0.12)
 			terrain_slope = lerpf(terrain_slope, target_slope, 0.72)
-			terrain_slope = clampf(terrain_slope, -0.78 - difficulty * 0.20, 0.78 + difficulty * 0.42)
+			var max_initial_grade: float = 0.58 if next_x < 180.0 else 0.78 + difficulty * 0.42
+			terrain_slope = clampf(terrain_slope, -max_initial_grade, max_initial_grade)
 		var rise := terrain_slope * SEGMENT_LENGTH
 		var next_y := clampf(terrain_y + rise, -5.0, 42.0 + next_x * 0.045)
 		_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
