@@ -8,6 +8,11 @@ const SUSPENSION_MAX_LENGTH: float = 1.22
 const SUSPENSION_MIN_LENGTH: float = 0.28
 const MAX_VISUAL_DROOP: float = 0.92
 const WHEEL_VISUAL_FOLLOW: float = 9.0
+const RAYCAST_ORIGIN_LIFT: float = 0.20
+const BUMP_STOP_RANGE: float = 0.14
+const BUMP_STOP_STRENGTH: float = 105.0
+const BUMP_STOP_DAMPING: float = 14.0
+const MAX_TOTAL_SUSPENSION_FORCE: float = 210.0
 const MIN_SPRING_STIFFNESS: float = 34.0
 const MAX_SPRING_STIFFNESS: float = 62.0
 const MIN_SPRING_DAMPING: float = 1.4
@@ -46,10 +51,14 @@ func _ready() -> void:
 	angular_damp = 0.45
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(-0.18, 0.22, 0.0)
-	# The chassis is supported by the four suspension probes, not by a box
-	# collider scraping across every terrain segment. Raycasts still query layer 1.
+	# Raycast springs provide the normal ride feel. A smaller, low-friction
+	# chassis collider is retained as a hard safety limit for extreme impacts.
 	collision_layer = 2
-	collision_mask = 0
+	collision_mask = 1
+	var safety_material: PhysicsMaterial = PhysicsMaterial.new()
+	safety_material.friction = 0.0
+	safety_material.bounce = 0.0
+	physics_material_override = safety_material
 	continuous_cd = true
 	can_sleep = false
 	axis_lock_linear_z = true
@@ -169,10 +178,15 @@ func _apply_suspension(delta: float) -> int:
 	for i in range(wheel_anchors.size()):
 		wheel_normal_load[i] = 0.0
 		var anchor: Vector3 = wheel_anchors[i]
-		var ray_start := to_global(anchor)
-		var down := -global_basis.y.normalized()
-		var ray_end: Vector3 = ray_start + down * (suspension_travel + 0.12)
+		var anchor_world: Vector3 = to_global(anchor)
+		var suspension_up: Vector3 = global_basis.y.normalized()
+		var down: Vector3 = -suspension_up
+		# Start slightly above the suspension anchor so a brief chassis/terrain
+		# overlap does not immediately put the probe origin inside the ground.
+		var ray_start: Vector3 = anchor_world + suspension_up * RAYCAST_ORIGIN_LIFT
+		var ray_end: Vector3 = ray_start + down * (suspension_travel + RAYCAST_ORIGIN_LIFT + 0.12)
 		var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
+		query.collision_mask = 1
 		query.exclude = [get_rid()]
 		var hit := space_state.intersect_ray(query)
 		if hit.is_empty():
@@ -181,7 +195,7 @@ func _apply_suspension(delta: float) -> int:
 			var visual_follow: float = minf(delta * 12.0, 1.0)
 			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, visual_follow)
 			continue
-		var distance: float = ray_start.distance_to(hit.position)
+		var distance: float = maxf(0.0, ray_start.distance_to(hit.position) - RAYCAST_ORIGIN_LIFT)
 		var suspension_length: float = clampf(distance, SUSPENSION_MIN_LENGTH, SUSPENSION_MAX_LENGTH)
 		var compression: float = SUSPENSION_REST_LENGTH - suspension_length
 		var normal: Vector3 = hit.normal.normalized()
@@ -192,10 +206,16 @@ func _apply_suspension(delta: float) -> int:
 		# visual wheel can extend toward the ground, but the spring never pulls
 		# the chassis down when the wheel unloads or leaves a crest.
 		var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, 0.0, 85.0)
-		if spring_force > 0.5:
-			var anchor_offset: Vector3 = ray_start - global_position
-			apply_force(normal * spring_force, anchor_offset)
-			wheel_normal_load[i] = spring_force
+		# Progressive bump stop adds resistance only near maximum compression;
+		# it is not active during ordinary suspension travel or takeoff.
+		var bump_stop_progress: float = clampf((SUSPENSION_MIN_LENGTH + BUMP_STOP_RANGE - distance) / BUMP_STOP_RANGE, 0.0, 1.0)
+		var closing_speed: float = maxf(0.0, -point_velocity.dot(normal))
+		var bump_stop_force: float = pow(bump_stop_progress, 2.0) * BUMP_STOP_STRENGTH + closing_speed * bump_stop_progress * BUMP_STOP_DAMPING
+		var total_suspension_force: float = clampf(spring_force + bump_stop_force, 0.0, MAX_TOTAL_SUSPENSION_FORCE)
+		if total_suspension_force > 0.5:
+			var anchor_offset: Vector3 = anchor_world - global_position
+			apply_force(normal * total_suspension_force, anchor_offset)
+			wheel_normal_load[i] = total_suspension_force
 			wheel_contact_points[i] = contact_point
 			wheel_contact_normals[i] = normal
 			contacts += 1
@@ -212,8 +232,9 @@ func _apply_suspension(delta: float) -> int:
 func _has_ground_contact() -> bool:
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	for anchor in wheel_anchors:
-		var start := to_global(anchor)
-		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * (SUSPENSION_REST_LENGTH + 0.07))
+		var start: Vector3 = to_global(anchor) + global_basis.y.normalized() * RAYCAST_ORIGIN_LIFT
+		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * (SUSPENSION_REST_LENGTH + RAYCAST_ORIGIN_LIFT + 0.07))
+		query.collision_mask = 1
 		query.exclude = [get_rid()]
 		if not space_state.intersect_ray(query).is_empty():
 			return true
@@ -234,9 +255,11 @@ func _build_vehicle() -> void:
 	add_child(body_visual)
 	var collision := CollisionShape3D.new()
 	var body_shape := BoxShape3D.new()
-	body_shape.size = Vector3(2.65, 0.7, 1.35)
+	# This collider sits inside the visible chassis footprint and above the
+	# normal wheel contact envelope. It should engage only as an impact safeguard.
+	body_shape.size = Vector3(2.25, 0.42, 1.15)
 	collision.shape = body_shape
-	collision.position = Vector3(0.0, 0.2, 0.0)
+	collision.position = Vector3(0.0, 0.34, 0.0)
 	add_child(collision)
 	var cabin := MeshInstance3D.new()
 	var cabin_mesh := BoxMesh.new()
