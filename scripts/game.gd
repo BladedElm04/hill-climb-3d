@@ -521,11 +521,11 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	if int(roundi(x1 / SEGMENT_LENGTH)) % 3 == 0:
 		var tree_x: float = (x1 + x2) * 0.5
 		var tree_y: float = (y1 + y2) * 0.5 - 0.1
-		# Keep scenery just beyond the road shoulder. The old positions at
-		# Z=-25/-31 were outside the terrain slab, making trees look airborne.
-		_create_background_tree(Vector3(tree_x, tree_y, -7.2), rng.randf_range(0.85, 1.2))
+		# Place trees on the outer edges of the terrain slab so their trunks
+		# visibly meet the ground instead of floating beyond the road width.
+		_create_background_tree(Vector3(tree_x, tree_y, -5.45), rng.randf_range(0.85, 1.2))
 		if rng.randf() < 0.55:
-			_create_background_tree(Vector3(tree_x + rng.randf_range(7.0, 13.0), tree_y - 0.5, -8.8), rng.randf_range(0.65, 0.9))
+			_create_background_tree(Vector3(tree_x, tree_y, 5.45), rng.randf_range(0.65, 0.9))
 
 
 func _build_dirt_texture() -> ImageTexture:
