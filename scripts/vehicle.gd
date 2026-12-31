@@ -119,7 +119,7 @@ func _physics_process(delta: float) -> void:
 		if turbo_charge <= 0.0:
 			turbo_active = false
 
-	# Air controls only change pitch. Ground braking is ordinary tire braking.
+	# Air controls change pitch; on the ground, brake input drives the vehicle in reverse.
 	if not grounded:
 		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 7.0 - angular_velocity.z * 0.8))
 	else:
