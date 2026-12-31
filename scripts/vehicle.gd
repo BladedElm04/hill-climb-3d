@@ -31,6 +31,8 @@ var camera_target := Vector3.ZERO
 var body_visual: MeshInstance3D
 var paint_material: StandardMaterial3D
 var headlight_lights: Array[SpotLight3D] = []
+var mud_splatter_nodes: Array[MeshInstance3D] = []
+var mud_splatter_materials: Array[StandardMaterial3D] = []
 var surface_dirt: float = 0.0
 var engine_level := 0
 var suspension_level := 0
@@ -307,6 +309,7 @@ func _build_vehicle() -> void:
 
 	# Lower tub and front engine hood.
 	body_visual = _add_box_visual("JeepBodyTub", Vector3(2.65, 0.48, 1.48), Vector3(-0.05, 0.12, 0.0), paint)
+	_create_mud_splatter_visuals()
 	_add_box_visual("FlatEngineHood", Vector3(1.12, 0.25, 1.52), Vector3(0.91, 0.57, 0.0), paint)
 	_add_box_visual("FrontGrille", Vector3(0.055, 0.43, 0.78), Vector3(1.49, 0.48, 0.0), dark_paint)
 	for grille_z in [-0.27, -0.18, -0.09, 0.0, 0.09, 0.18, 0.27]:
@@ -332,12 +335,13 @@ func _build_vehicle() -> void:
 		_add_sphere_visual("RoundHeadlight", Vector3(1.545, 0.59, side * 0.58), 0.115, headlamp_material)
 		var headlight := SpotLight3D.new()
 		headlight.name = "FunctionalHeadlight"
-		headlight.position = Vector3(1.68, 0.59, side * 0.58)
-		headlight.rotation.y = -PI * 0.5
+		headlight.position = Vector3(1.66, 0.43, side * 0.58)
+		# Aim slightly downward so the beam lands on the textured trail just ahead of the tires.
+		headlight.rotation = Vector3(0.0, -PI * 0.5, -0.24)
 		headlight.light_color = Color(1.0, 0.84, 0.58)
-		headlight.light_energy = 3.8
-		headlight.spot_range = 24.0
-		headlight.spot_angle = 32.0
+		headlight.light_energy = 5.2
+		headlight.spot_range = 17.0
+		headlight.spot_angle = 46.0
 		headlight.shadow_enabled = false
 		headlight.light_specular = 0.25
 		headlight.visible = false
@@ -534,12 +538,57 @@ func _update_suspension_visuals() -> void:
 
 
 
+func _create_mud_splatter_visuals() -> void:
+	# Individual translucent mud patches preserve the jeep's original paint instead of tinting the whole body.
+	var splatter_rng := RandomNumberGenerator.new()
+	splatter_rng.seed = 817263
+	for side: float in [-1.0, 1.0]:
+		for i in range(15):
+			var patch := MeshInstance3D.new()
+			patch.name = "MudSplatter"
+			var patch_mesh := SphereMesh.new()
+			patch_mesh.radial_segments = 10
+			patch_mesh.rings = 6
+			patch_mesh.radius = 1.0
+			patch_mesh.height = 2.0
+			patch.mesh = patch_mesh
+			var material := StandardMaterial3D.new()
+			material.albedo_color = Color(0.22, 0.115, 0.052, 0.0)
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			material.roughness = 1.0
+			patch.material_override = material
+			patch.position = Vector3(splatter_rng.randf_range(-1.22, 1.18), splatter_rng.randf_range(-0.04, 0.35), side * 0.752)
+			patch.scale = Vector3(splatter_rng.randf_range(0.07, 0.19), splatter_rng.randf_range(0.035, 0.105), 0.012)
+			add_child(patch)
+			mud_splatter_nodes.append(patch)
+			mud_splatter_materials.append(material)
+	for i in range(10):
+		var patch := MeshInstance3D.new()
+		patch.name = "MudSplatterHood"
+		var patch_mesh := SphereMesh.new()
+		patch_mesh.radial_segments = 10
+		patch_mesh.rings = 6
+		patch.mesh = patch_mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.22, 0.115, 0.052, 0.0)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.roughness = 1.0
+		patch.material_override = material
+		patch.position = Vector3(splatter_rng.randf_range(0.48, 1.30), 0.705, splatter_rng.randf_range(-0.62, 0.62))
+		patch.scale = Vector3(splatter_rng.randf_range(0.06, 0.16), 0.012, splatter_rng.randf_range(0.045, 0.12))
+		add_child(patch)
+		mud_splatter_nodes.append(patch)
+		mud_splatter_materials.append(material)
+
+
 func set_surface_dirt(amount: float) -> void:
 	surface_dirt = clampf(amount, 0.0, 1.0)
-	if not is_instance_valid(paint_material):
-		return
-	paint_material.albedo_color = Color(0.31, 0.39, 0.22).lerp(Color(0.105, 0.072, 0.038), surface_dirt * 0.94)
-	paint_material.roughness = lerpf(0.82, 0.98, surface_dirt)
+	# Keep the olive paint intact; build up visible, irregular brown mud deposits.
+	for i in range(mud_splatter_nodes.size()):
+		var patch_material := mud_splatter_materials[i]
+		var patch_alpha: float = clampf((surface_dirt - 0.07) * 1.25, 0.0, 0.78)
+		patch_material.albedo_color.a = patch_alpha
+		mud_splatter_nodes[i].visible = surface_dirt > 0.07
 
 
 func set_headlights_enabled(enabled: bool) -> void:
