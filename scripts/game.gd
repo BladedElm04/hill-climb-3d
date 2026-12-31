@@ -781,10 +781,10 @@ func _setup_touch_controls() -> void:
 	_add_touch_button(touch_layer, "GAS", "accelerate", Vector2(990, 520), Vector2(150, 72))
 
 
-func _add_touch_button(layer: CanvasLayer, caption: String, action: String, position: Vector2, button_size: Vector2) -> void:
+func _add_touch_button(layer: CanvasLayer, caption: String, action: String, button_position: Vector2, button_size: Vector2) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.position = position
+	button.position = button_position
 	button.custom_minimum_size = button_size
 	button.add_theme_font_size_override("font_size", 18)
 	button.button_down.connect(_on_touch_action.bind(action, true))
