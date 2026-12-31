@@ -107,6 +107,10 @@ var weather_initialized: bool = false
 var weather_target: float = 0.0
 var rain_strength: float = 0.0
 var vehicle_dirt: float = 0.0
+var backdrop_sky: ColorRect
+var backdrop_far: Polygon2D
+var backdrop_mid: Polygon2D
+var backdrop_near: Polygon2D
 
 
 func _ready() -> void:
@@ -114,6 +118,7 @@ func _ready() -> void:
 	process_physics_priority = 1
 	_load_save()
 	_setup_environment()
+	_setup_2d_backdrop()
 	terrain_root = Node3D.new()
 	terrain_root.name = "GeneratedTerrain"
 	add_child(terrain_root)
@@ -426,6 +431,34 @@ func _update_soft_bridges(delta: float) -> void:
 	soft_bridge_rope_segments = retained_ropes
 
 
+func _setup_2d_backdrop() -> void:
+	# Lightweight screen-space scenery replaces distant 3D mountain and valley meshes.
+	var layer := CanvasLayer.new()
+	layer.name = "Distant2DBackdrop"
+	layer.layer = -1
+	add_child(layer)
+	backdrop_sky = ColorRect.new()
+	backdrop_sky.name = "SkyColor"
+	backdrop_sky.color = Color(0.43, 0.68, 0.86)
+	backdrop_sky.size = Vector2(1280.0, 720.0)
+	layer.add_child(backdrop_sky)
+	backdrop_far = Polygon2D.new()
+	backdrop_far.name = "FarMountainSilhouette"
+	backdrop_far.polygon = PackedVector2Array([Vector2(0,420),Vector2(95,350),Vector2(185,395),Vector2(315,300),Vector2(440,385),Vector2(560,325),Vector2(700,405),Vector2(845,315),Vector2(990,390),Vector2(1110,330),Vector2(1280,400),Vector2(1280,720),Vector2(0,720)])
+	backdrop_far.color = Color(0.34, 0.48, 0.48)
+	layer.add_child(backdrop_far)
+	backdrop_mid = Polygon2D.new()
+	backdrop_mid.name = "MidMountainSilhouette"
+	backdrop_mid.polygon = PackedVector2Array([Vector2(0,485),Vector2(120,410),Vector2(250,455),Vector2(390,385),Vector2(520,470),Vector2(675,400),Vector2(820,475),Vector2(965,405),Vector2(1110,465),Vector2(1280,415),Vector2(1280,720),Vector2(0,720)])
+	backdrop_mid.color = Color(0.22, 0.37, 0.30)
+	layer.add_child(backdrop_mid)
+	backdrop_near = Polygon2D.new()
+	backdrop_near.name = "ForestHorizonSilhouette"
+	backdrop_near.polygon = PackedVector2Array([Vector2(0,540),Vector2(85,495),Vector2(170,530),Vector2(285,475),Vector2(400,535),Vector2(535,485),Vector2(670,545),Vector2(800,490),Vector2(940,545),Vector2(1080,485),Vector2(1190,535),Vector2(1280,500),Vector2(1280,720),Vector2(0,720)])
+	backdrop_near.color = Color(0.13, 0.27, 0.16)
+	layer.add_child(backdrop_near)
+
+
 func _setup_environment() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -497,10 +530,11 @@ func _update_environment_cycle(delta: float) -> void:
 		weather_initialized = true
 		weather_target = 1.0
 		rain_strength = 1.0
-	if weather_clock >= 38.0:
+	if weather_clock >= 75.0:
 		weather_clock = 0.0
 		var weather_roll: float = rng.randf()
-		weather_target = 1.0 if weather_roll < 0.48 else (0.42 if weather_roll < 0.78 else 0.0)
+		# Longer rainy periods are easier to notice during a normal run.
+		weather_target = 1.0 if weather_roll < 0.68 else (0.58 if weather_roll < 0.95 else 0.0)
 	rain_strength = lerpf(rain_strength, weather_target, minf(delta * 0.42, 1.0))
 	var day_phase: float = environment_clock / 210.0
 	var sun_height: float = sin(day_phase * TAU - PI * 0.5)
@@ -516,6 +550,14 @@ func _update_environment_cycle(delta: float) -> void:
 		world_environment.ambient_light_energy = lerpf(0.22, 0.82, daylight) * (1.0 - rain_strength * 0.22)
 		world_environment.fog_light_color = Color(0.34, 0.40, 0.47).lerp(Color(0.69, 0.77, 0.81), daylight)
 		world_environment.fog_density = 0.0020 + rain_strength * 0.0014
+	if is_instance_valid(backdrop_sky):
+		backdrop_sky.color = Color(0.018, 0.028, 0.065).lerp(Color(0.43, 0.68, 0.86), daylight)
+		if rain_strength > 0.05:
+			backdrop_sky.color = backdrop_sky.color.lerp(Color(0.22, 0.28, 0.34), rain_strength * 0.62)
+	if is_instance_valid(backdrop_far):
+		backdrop_far.color = Color(0.035, 0.075, 0.10).lerp(Color(0.34, 0.48, 0.48), daylight)
+		backdrop_mid.color = Color(0.025, 0.055, 0.065).lerp(Color(0.22, 0.37, 0.30), daylight)
+		backdrop_near.color = Color(0.015, 0.035, 0.035).lerp(Color(0.13, 0.27, 0.16), daylight)
 	if is_instance_valid(sky_visual):
 		sky_visual.sky_top_color = Color(0.025, 0.045, 0.10).lerp(Color(0.22, 0.42, 0.64), daylight)
 		sky_visual.sky_horizon_color = Color(0.08, 0.10, 0.17).lerp(Color(0.66, 0.76, 0.82), daylight)
@@ -526,7 +568,7 @@ func _update_environment_cycle(delta: float) -> void:
 		rain_particles.emitting = rain_strength > 0.12
 		if is_instance_valid(vehicle):
 			rain_particles.global_position = vehicle.global_position + Vector3(0.0, 7.5, 0.0)
-		rain_particles.amount = 80 + int(rain_strength * 520.0)
+		rain_particles.amount = 100 + int(rain_strength * 620.0)
 
 
 func _generate_until(target_x: float) -> void:
@@ -589,9 +631,6 @@ func _generate_until(target_x: float) -> void:
 				_create_bridge_transition_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 			else:
 				_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
-		# A non-colliding valley floor and stream remain far below the route.
-		# They fill the camera's view through bridge openings without hiding them.
-		_create_valley_backdrop(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
@@ -681,10 +720,6 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		# Place trees on the outer edges of the terrain slab so their trunks
 		# visibly meet the ground instead of floating beyond the road width.
 		_create_background_tree(Vector3(tree_x, tree_y, -5.45), rng.randf_range(0.85, 1.2))
-		if int(roundi(x1 / SEGMENT_LENGTH)) % 18 == 0:
-			_create_distant_mountain_range(Vector3(tree_x + 42.0, tree_y - 10.0, -48.0), 112.0, 34.0, 24.0, Color(0.19, 0.28, 0.22))
-			_create_distant_mountain_range(Vector3(tree_x + 55.0, tree_y - 12.0, 48.0), 126.0, 42.0, 26.0, Color(0.23, 0.31, 0.24))
-			_create_distant_mountain_range(Vector3(tree_x + 88.0, tree_y - 15.0, -82.0), 150.0, 48.0, 30.0, Color(0.29, 0.36, 0.32))
 		if rng.randf() < 0.55:
 			_create_background_tree(Vector3(tree_x, tree_y, 5.45), rng.randf_range(0.65, 0.9))
 		if rng.randf() < 0.72:
