@@ -12,7 +12,7 @@ const PHYSICS_TEST_SEED: int = 20261231
 const SOFT_BRIDGE_INTERVAL: float = 420.0
 const SOFT_BRIDGE_START: float = 240.0
 const SOFT_BRIDGE_END: float = 280.0
-const SOFT_BRIDGE_PLANK_COUNT: int = 28
+const SOFT_BRIDGE_PLANK_COUNT: int = 56
 
 var vehicle: RigidBody3D
 var terrain_root: Node3D
@@ -344,13 +344,13 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
-	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) - 0.08
+	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) - 0.025
 	var bridge_planks: Array[AnimatableBody3D] = []
 	for i in range(SOFT_BRIDGE_PLANK_COUNT):
 		var progress: float = (float(i) + 0.5) / float(SOFT_BRIDGE_PLANK_COUNT)
 		var plank_x: float = start_x + progress * bridge_length
 		var surface_y: float = lerpf(start_y, end_y, progress) + 0.05
-		var plank_base_y: float = surface_y - 0.10
+		var plank_base_y: float = surface_y - 0.08
 		var plank := AnimatableBody3D.new()
 		plank.name = "SoftBridgePlank_%02d" % i
 		plank.sync_to_physics = true
