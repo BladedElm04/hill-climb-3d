@@ -3,6 +3,15 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform float trail_width = 6.0;
 uniform bool side_surface = false;
+uniform float texture_tile_scale = 0.20;
+uniform float normal_strength = 0.68;
+
+uniform sampler2D dirt_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D dirt_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grass_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D dirt_roughness : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grass_roughness : repeat_enable, filter_linear_mipmap_anisotropic;
 
 varying vec3 world_position;
 
@@ -32,14 +41,6 @@ float fbm(vec2 p) {
 	return total;
 }
 
-// A small, tile-free height field creates surface relief that follows the
-// same world-space coordinates as the color pattern.
-float bump_height(vec2 p) {
-	return value_noise(p * 2.8 + 19.3) * 0.55
-		+ value_noise(p * 6.4 - 8.7) * 0.30
-		+ value_noise(p * 13.2 + 42.1) * 0.15;
-}
-
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -62,6 +63,7 @@ void fragment() {
 		// UVs are continuous world-space metres, so the procedural detail remains
 		// stable across the independently generated terrain segments.
 		vec2 p = UV;
+		vec2 material_uv = p * texture_tile_scale;
 		float broad = fbm(p * 0.24);
 		float medium = fbm(p * 0.78 + 13.7);
 		float fine = value_noise(p * 3.6 + 41.2);
@@ -76,6 +78,10 @@ void fragment() {
 		vec3 dirt_dark = vec3(0.25, 0.135, 0.065);
 		vec3 dirt_color = mix(dirt_base, dirt_light, clamp(0.40 + dirt_variation * 1.7, 0.0, 1.0));
 		dirt_color = mix(dirt_dark, dirt_color, clamp(0.80 + dirt_variation, 0.0, 1.0));
+		// Use the real 1024px albedo map for high-frequency surface detail,
+		// while tinting it to preserve the established warm-earth palette.
+		vec3 dirt_sample = texture(dirt_albedo, material_uv).rgb;
+		dirt_color = mix(dirt_color, dirt_sample * vec3(0.90, 0.72, 0.55), 0.40);
 
 		// Lush green ground with larger natural color variation, not a flat stripe.
 		float grass_variation = (fbm(p * 0.34 + 72.1) - 0.5) * 0.24;
@@ -85,6 +91,10 @@ void fragment() {
 		vec3 grass_dark = vec3(0.065, 0.205, 0.045);
 		vec3 grass_color = mix(grass_base, grass_light, clamp(0.48 + grass_variation * 2.0, 0.0, 1.0));
 		grass_color = mix(grass_dark, grass_color, clamp(0.78 + grass_variation, 0.0, 1.0));
+		// The grass map contributes fine blade/color detail without washing out
+		// the richer green tones used by the current art direction.
+		vec3 grass_sample = texture(grass_albedo, material_uv).rgb;
+		grass_color = mix(grass_color, grass_sample * vec3(0.76, 1.05, 0.70), 0.38);
 
 		// Irregular trail shoulders blend dirt into grass instead of drawing a
 		// perfectly straight, hard-edged road.
@@ -108,18 +118,18 @@ void fragment() {
 		float wheel_wear = (left_wear + right_wear) * road_mask;
 		ground_color *= mix(vec3(1.0), vec3(0.78, 0.70, 0.57), wheel_wear * 0.12);
 
-		// Generate a restrained tangent-space normal from the same procedural
-		// surface pattern. This adds light-catching micro-relief without changing
-		// the terrain mesh, silhouette, collision, or the established colors.
-		float bump_step = 0.035;
-		float height_left = bump_height(p - vec2(bump_step, 0.0));
-		float height_right = bump_height(p + vec2(bump_step, 0.0));
-		float height_down = bump_height(p - vec2(0.0, bump_step));
-		float height_up = bump_height(p + vec2(0.0, bump_step));
-		vec2 bump_slope = vec2(height_left - height_right, height_down - height_up) / (2.0 * bump_step);
-		vec3 detail_normal = normalize(vec3(bump_slope * 0.075, 1.0));
-		NORMAL_MAP = detail_normal * 0.5 + 0.5;
-		NORMAL_MAP_DEPTH = 0.48;
+		// Blend the matching dirt/grass normal and roughness maps using the
+		// exact same UVs and material mask as their albedo maps.
+		float dirt_weight = clamp(road_mask + shoulder * 0.52, 0.0, 1.0);
+		vec3 dirt_normal_sample = texture(dirt_normal, material_uv).rgb * 2.0 - 1.0;
+		vec3 grass_normal_sample = texture(grass_normal, material_uv).rgb * 2.0 - 1.0;
+		vec3 blended_normal = normalize(mix(grass_normal_sample, dirt_normal_sample, dirt_weight));
+		NORMAL_MAP = blended_normal * 0.5 + 0.5;
+		NORMAL_MAP_DEPTH = normal_strength;
+
+		float dirt_roughness_value = texture(dirt_roughness, material_uv).r;
+		float grass_roughness_value = texture(grass_roughness, material_uv).r;
+		ROUGHNESS = clamp(mix(grass_roughness_value, dirt_roughness_value, dirt_weight), 0.72, 1.0);
 
 		ALBEDO = ground_color;
 		ROUGHNESS = 0.94;
