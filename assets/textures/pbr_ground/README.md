@@ -1,10 +1,10 @@
 # PBR Ground Textures
 
-Place the ground material maps in this directory:
+The texture maps in this directory are PNG files at the supplied resolution.
 
-- `dirt_albedo.jpg`, `dirt_normal.png`, `dirt_roughness.png`, `dirt_height.png`
-- `grass_albedo.jpg`, `grass_normal.png`, `grass_roughness.png`, `grass_height.png`
-- `mud_albedo.jpg`, `mud_normal.png`, `mud_roughness.png`, `mud_height.png`
-- `rock_albedo.jpg`, `rock_normal.png`, `rock_roughness.png`, `rock_height.png`
+- Dirt: `dirt_albedo.png`, `dirt_normal.png`, `dirt_roughness.png`, `dirt_height.png`
+- Grass: `grass_albedo.png`, `grass_normal.png`, `grass_roughness.png`, `grass_height.png`
+- Mud: `mud_albedo.png`, `mud_normal.png`, `mud_roughness.png`, `mud_height.png`
+- Rock: `rock_albedo.png`, `rock_normal.png`, `rock_roughness.png`, `rock_height.png`
 
-Keep the map filenames unchanged so the Godot materials can reference them consistently.
+The Godot materials currently use Albedo, Normal, and Roughness maps. Height maps are retained for a possible future parallax or displacement pass.
