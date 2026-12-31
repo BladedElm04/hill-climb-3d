@@ -19,7 +19,7 @@ void fragment() {
 	ROUGHNESS = 0.18;
 	METALLIC = 0.02;
 	SPECULAR = 0.82;
-	ALPHA = opacity;
+	ALPHA = opacity * COLOR.a;
 
 	// Small animated surface-normal variation creates moving highlights.
 	vec3 wave_normal = vec3(
