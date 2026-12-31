@@ -338,11 +338,12 @@ func _build_vehicle() -> void:
 		headlight.position = Vector3(1.66, 0.43, side * 0.58)
 		# Aim slightly downward so the beam lands on the textured trail just ahead of the tires.
 		headlight.light_color = Color(1.0, 0.84, 0.58)
-		headlight.light_energy = 5.2
-		headlight.spot_range = 17.0
-		headlight.spot_angle = 46.0
+		headlight.light_energy = 10.0
+		headlight.spot_range = 25.0
+		headlight.spot_angle = 62.0
+		headlight.spot_angle_attenuation = 0.8
 		headlight.shadow_enabled = false
-		headlight.light_specular = 0.25
+		headlight.light_specular = 0.12
 		headlight.visible = false
 		add_child(headlight)
 		headlight.look_at(headlight.global_position + Vector3(1.0, -0.28, 0.0), Vector3.UP)
