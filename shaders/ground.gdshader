@@ -50,10 +50,8 @@ void fragment() {
 		ALBEDO = mix(soil_mid, soil_light, clamp(0.48 + variation * 2.2, 0.0, 1.0));
 		ALBEDO = mix(soil_dark, ALBEDO, 0.82 + broad * 0.18);
 		ROUGHNESS = 0.96;
-		return;
-	}
-
-	// UVs are continuous world-space metres, so the procedural detail remains
+	} else {
+		// UVs are continuous world-space metres, so the procedural detail remains
 	// stable across the independently generated terrain segments.
 	vec2 p = UV;
 	float broad = fbm(p * 0.24);
@@ -102,6 +100,7 @@ void fragment() {
 	float wheel_wear = (left_wear + right_wear) * road_mask;
 	ground_color *= mix(vec3(1.0), vec3(0.78, 0.70, 0.57), wheel_wear * 0.12);
 
-	ALBEDO = ground_color;
-	ROUGHNESS = 0.94;
+		ALBEDO = ground_color;
+		ROUGHNESS = 0.94;
+	}
 }
