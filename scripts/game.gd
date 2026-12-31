@@ -791,8 +791,9 @@ func _create_slab_side_mesh(length: float, height: float, width: float) -> Array
 	_add_slab_quad(surface, Vector3(-x, -y, -z), Vector3(x, -y, -z), Vector3(x, -y, z), Vector3(-x, -y, z), Vector3.DOWN)
 	_add_slab_quad(surface, Vector3(-x, -y, -z), Vector3(-x, y, -z), Vector3(x, y, -z), Vector3(x, -y, -z), Vector3.BACK)
 	_add_slab_quad(surface, Vector3(-x, -y, z), Vector3(x, -y, z), Vector3(x, y, z), Vector3(-x, y, z), Vector3.FORWARD)
-	_add_slab_quad(surface, Vector3(-x, -y, -z), Vector3(-x, -y, z), Vector3(-x, y, z), Vector3(-x, y, -z), Vector3.LEFT)
-	_add_slab_quad(surface, Vector3(x, -y, -z), Vector3(x, y, -z), Vector3(x, y, z), Vector3(x, -y, z), Vector3.RIGHT)
+	# Do not render the two end caps: adjacent terrain slabs meet here, and
+	# drawing both caps creates visible vertical seams between every segment.
+	# The terrain start/end are outside normal gameplay view; side walls remain.
 	return surface.commit()
 
 
