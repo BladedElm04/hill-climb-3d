@@ -105,6 +105,7 @@ var environment_clock: float = 0.0
 var weather_clock: float = 0.0
 var weather_target: float = 0.0
 var rain_strength: float = 0.0
+var vehicle_dirt: float = 0.0
 
 
 func _ready() -> void:
@@ -1234,6 +1235,15 @@ func _update_visual_effects(delta: float) -> void:
 			break
 	if wet_contact:
 		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62) if not water_contact else Color(0.20, 0.55, 0.62, 0.62)
+	# Mud gradually coats the body; rain washes it slowly and clear water cleans faster.
+	if wet_contact and water_contact:
+		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * 0.62)
+	elif wet_contact:
+		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.16)
+	elif rain_strength > 0.12:
+		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * rain_strength * 0.035)
+	if vehicle.has_method("set_surface_dirt"):
+		vehicle.call("set_surface_dirt", vehicle_dirt)
 	for wheel_index in range(mini(2, dust_particles.size())):
 		var particles: CPUParticles3D = dust_particles[wheel_index]
 		if not is_instance_valid(particles):
