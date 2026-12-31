@@ -53,21 +53,9 @@ func _physics_process(delta: float) -> void:
 		return
 	var throttle: float = Input.get_action_strength("accelerate") if controls_enabled else 0.0
 	var brake: float = Input.get_action_strength("brake") if controls_enabled else 0.0
-	var drive: float = throttle - brake
-	grounded_wheels = _apply_suspension(delta)
+		grounded_wheels = _apply_suspension(delta)
 	var grounded: bool = grounded_wheels > 0
 	was_grounded = grounded
-	if throttle > 0.65 and turbo_charge < 100.0:
-		turbo_charge = minf(100.0, turbo_charge + delta * (10.0 + absf(linear_velocity.x) * 0.8))
-	if not turbo_active and throttle > 0.65 and turbo_charge >= 99.0:
-		turbo_active = true
-	if turbo_active:
-		turbo_charge = maxf(0.0, turbo_charge - delta * 38.0)
-		if turbo_charge <= 0.0:
-			turbo_active = false
-	var upright_amount := global_basis.y.dot(Vector3.UP)
-	var upright := upright_amount > 0.1
-
 	# Rear-wheel drive: each driven wheel gets its own spring load and grip limit.
 	slip_amount = 0.0
 	var total_slip: float = 0.0
@@ -120,7 +108,7 @@ func _physics_process(delta: float) -> void:
 		slip_amount = total_slip / float(driven_wheels)
 	engine_rpm = clampf(900.0 + absf((wheel_angular_speed[2] + wheel_angular_speed[3]) * 0.5) * 115.0, 900.0, 8500.0)
 	if throttle > 0.65 and turbo_charge < 100.0:
-		turbo_charge = minf(100.0, turbo_charge + delta * (10.0 + absf(longitudinal_speed_for_rpm()) * 0.8))
+		turbo_charge = minf(100.0, turbo_charge + delta * (10.0 + absf(linear_velocity.x) * 0.8))
 	if not turbo_active and throttle > 0.65 and turbo_charge >= 99.0:
 		turbo_active = true
 	if turbo_active:
@@ -196,9 +184,6 @@ func _apply_suspension(_delta: float) -> int:
 	if contacts > 0:
 		last_ground_normal = (normal_sum / float(contacts)).normalized()
 	return contacts
-
-func longitudinal_speed_for_rpm() -> float:
-	return absf(linear_velocity.x)
 
 
 func _has_ground_contact() -> bool:
