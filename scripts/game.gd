@@ -40,7 +40,6 @@ var tree_trunk_materials: Array[StandardMaterial3D] = []
 var tree_leaf_materials: Array[StandardMaterial3D] = []
 var dirt_ground_texture: ImageTexture
 var grass_ground_texture: ImageTexture
-var ground_normal_texture: ImageTexture
 var rng := RandomNumberGenerator.new()
 var next_x := -20.0
 var terrain_y := 0.0
@@ -91,7 +90,6 @@ func _ready() -> void:
 	var ground_textures: Array[ImageTexture] = _build_ground_textures()
 	dirt_ground_texture = ground_textures[0]
 	grass_ground_texture = ground_textures[1]
-	ground_normal_texture = ground_textures[2]
 	for width_index: int in range(5):
 		var trail_width: float = 5.5 + float(width_index) * 0.5
 		terrain_materials.append(_build_terrain_material(trail_width))
@@ -596,8 +594,6 @@ func _build_ground_textures() -> Array[ImageTexture]:
 	const texture_size: int = 128
 	var dirt_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var grass_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
-	var heights: PackedFloat32Array = PackedFloat32Array()
-	heights.resize(texture_size * texture_size)
 	var texture_rng := RandomNumberGenerator.new()
 	texture_rng.seed = 194725
 	var noise_grids: Array[PackedFloat32Array] = []
@@ -616,27 +612,13 @@ func _build_ground_textures() -> Array[ImageTexture]:
 			var grit: float = _sample_periodic_noise(u, v, 64, noise_grids[2])
 			var dirt_variation: float = coarse * 0.07 + fine * 0.045 + grit * 0.025
 			var grass_variation: float = coarse * 0.075 + fine * 0.04
-			dirt_image.set_pixel(x, y, Color(0.32 + dirt_variation, 0.245 + dirt_variation * 0.78, 0.17 + dirt_variation * 0.52))
-			grass_image.set_pixel(x, y, Color(0.23 + grass_variation * 0.65, 0.30 + grass_variation, 0.16 + grass_variation * 0.4))
-			heights[x + y * texture_size] = coarse * 0.014 + fine * 0.007 + grit * 0.003
-	var normal_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
-	for y: int in range(texture_size):
-		for x: int in range(texture_size):
-			var left_x: int = posmod(x - 1, texture_size)
-			var right_x: int = posmod(x + 1, texture_size)
-			var down_y: int = posmod(y - 1, texture_size)
-			var up_y: int = posmod(y + 1, texture_size)
-			var dx: float = (heights[right_x + y * texture_size] - heights[left_x + y * texture_size]) * 34.0
-			var dy: float = (heights[x + up_y * texture_size] - heights[x + down_y * texture_size]) * 34.0
-			var normal: Vector3 = Vector3(-dx, -dy, 1.0).normalized()
-			normal_image.set_pixel(x, y, Color(normal.x * 0.5 + 0.5, normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5, 1.0))
+			dirt_image.set_pixel(x, y, Color(0.29 + dirt_variation, 0.205 + dirt_variation * 0.70, 0.12 + dirt_variation * 0.48))
+			grass_image.set_pixel(x, y, Color(0.18 + grass_variation * 0.65, 0.27 + grass_variation, 0.12 + grass_variation * 0.40))
 	dirt_image.generate_mipmaps()
 	grass_image.generate_mipmaps()
-	normal_image.generate_mipmaps()
 	return [
 		ImageTexture.create_from_image(dirt_image),
-		ImageTexture.create_from_image(grass_image),
-		ImageTexture.create_from_image(normal_image)
+		ImageTexture.create_from_image(grass_image)
 	]
 
 
@@ -661,9 +643,8 @@ func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 	material.shader = GroundShader
 	material.set_shader_parameter("dirt_albedo", dirt_ground_texture)
 	material.set_shader_parameter("grass_albedo", grass_ground_texture)
-	material.set_shader_parameter("ground_normal", ground_normal_texture)
 	material.set_shader_parameter("trail_width", trail_width)
-	material.set_shader_parameter("texture_scale", 0.48)
+	material.set_shader_parameter("texture_scale", 0.24)
 	material.set_shader_parameter("normal_strength", 0.7)
 	return material
 
