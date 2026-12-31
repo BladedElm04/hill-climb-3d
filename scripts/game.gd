@@ -34,6 +34,7 @@ var garage_panel: PanelContainer
 var menu_panel: PanelContainer
 var segment_material: StandardMaterial3D
 var terrain_materials: Array[ShaderMaterial] = []
+var terrain_side_material: StandardMaterial3D
 var grass_tuft_materials: Array[StandardMaterial3D] = []
 var tree_trunk_materials: Array[StandardMaterial3D] = []
 var tree_leaf_materials: Array[StandardMaterial3D] = []
@@ -94,6 +95,9 @@ func _ready() -> void:
 	for width_index: int in range(6):
 		var trail_width: float = 6.5 + float(width_index) * 0.5
 		terrain_materials.append(_build_terrain_material(trail_width))
+	terrain_side_material = StandardMaterial3D.new()
+	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
+	terrain_side_material.roughness = 0.98
 	for grass_color: Color in [Color(0.23, 0.32, 0.16), Color(0.26, 0.33, 0.17), Color(0.21, 0.29, 0.15)]:
 		var grass_material := StandardMaterial3D.new()
 		grass_material.albedo_color = grass_color
@@ -379,8 +383,15 @@ func _setup_environment() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
-	environment.sky = Sky.new()
-	environment.sky.sky_material = ProceduralSkyMaterial.new()
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.22, 0.42, 0.64)
+	sky_material.sky_horizon_color = Color(0.66, 0.76, 0.82)
+	sky_material.ground_bottom_color = Color(0.24, 0.27, 0.24)
+	sky_material.ground_horizon_color = Color(0.58, 0.62, 0.56)
+	sky_material.sun_angle_max = 32.0
+	sky.sky_material = sky_material
+	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.72, 0.79, 0.9)
 	environment.ambient_light_energy = 0.7
@@ -388,12 +399,19 @@ func _setup_environment() -> void:
 	environment.fog_light_color = Color(0.69, 0.77, 0.81)
 	environment.fog_density = 0.0015
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 1.03
+	environment.adjustment_contrast = 1.05
+	environment.adjustment_saturation = 0.92
 	world.environment = environment
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sun.light_energy = 1.3
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_energy = 1.45
 	sun.shadow_enabled = true
+	sun.shadow_normal_bias = 0.12
+	sun.shadow_blur = 0.8
 	add_child(sun)
 
 
@@ -514,14 +532,14 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		trail_width_change_countdown = rng.randi_range(3, 7)
 	trail_width_current = lerpf(trail_width_current, trail_width_target, 0.34)
 	trail_width_change_countdown -= 1
-	var terrain_material_index: int = clampi(roundi((trail_width_current - 6.5) / 0.5), 0, terrain_materials.size() - 1)
-	visual.material_override = terrain_materials[terrain_material_index]
+	visual.material_override = terrain_side_material
 	segment.add_child(visual)
 	_create_track_surface(segment, surface_length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
 
-	# Sparse grass tufts grow along the outer shoulders, away from the wheels.
+	# Varied grass clusters grow along the outer shoulders, away from the wheels.
 	for side: float in [-1.0, 1.0]:
 		_create_grass_tufts(segment, side, length)
+		_create_ground_pebbles(segment, side, length)
 
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -549,6 +567,9 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		_create_background_tree(Vector3(tree_x, tree_y, -5.45), rng.randf_range(0.85, 1.2))
 		if rng.randf() < 0.55:
 			_create_background_tree(Vector3(tree_x, tree_y, 5.45), rng.randf_range(0.65, 0.9))
+		if rng.randf() < 0.72:
+			var bush_side: float = -1.0 if rng.randf() < 0.5 else 1.0
+			_create_background_bush(Vector3(tree_x + rng.randf_range(-2.0, 2.0), tree_y, bush_side * rng.randf_range(5.7, 6.3)), rng.randf_range(0.55, 1.1))
 
 
 func _build_dirt_texture() -> ImageTexture:
@@ -628,10 +649,10 @@ func _sample_periodic_noise(u: float, v: float, frequency: int, grid: PackedFloa
 	var blend_y: float = grid_y - float(cell_y)
 	blend_x = blend_x * blend_x * (3.0 - 2.0 * blend_x)
 	blend_y = blend_y * blend_y * (3.0 - 2.0 * blend_y)
-	var next_x: int = posmod(cell_x + 1, frequency)
+	var grid_next_x: int = posmod(cell_x + 1, frequency)
 	var next_y: int = posmod(cell_y + 1, frequency)
-	var top: float = lerpf(grid[cell_x + cell_y * frequency], grid[next_x + cell_y * frequency], blend_x)
-	var bottom: float = lerpf(grid[cell_x + next_y * frequency], grid[next_x + next_y * frequency], blend_x)
+	var top: float = lerpf(grid[cell_x + cell_y * frequency], grid[grid_next_x + cell_y * frequency], blend_x)
+	var bottom: float = lerpf(grid[cell_x + next_y * frequency], grid[grid_next_x + next_y * frequency], blend_x)
 	return lerpf(top, bottom, blend_y)
 
 
@@ -666,30 +687,57 @@ func _create_track_surface(parent: Node3D, segment_length: float, center_x: floa
 	parent.add_child(surface_instance)
 
 
-func _add_ground_vertex(surface: SurfaceTool, position: Vector3, uv: Vector2) -> void:
+func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vector2) -> void:
 	surface.set_normal(Vector3.UP)
 	surface.set_uv(uv)
-	surface.add_vertex(position)
+	surface.add_vertex(world_position)
 
 
 func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
-	var tuft_count: int = rng.randi_range(1, 2)
+	var tuft_count: int = rng.randi_range(3, 5)
 	for tuft_index: int in range(tuft_count):
 		var tuft_root: Node3D = Node3D.new()
-		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.42, segment_length * 0.42), 0.08, side * rng.randf_range(4.65, 5.75))
+		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.44, segment_length * 0.44), 0.12, side * rng.randf_range(4.25, 5.65))
+		tuft_root.rotation.y = rng.randf_range(-PI, PI)
 		parent.add_child(tuft_root)
-		for blade_index: int in range(3):
+		var blade_count: int = rng.randi_range(5, 8)
+		for blade_index: int in range(blade_count):
 			var blade: MeshInstance3D = MeshInstance3D.new()
 			var blade_mesh: CylinderMesh = CylinderMesh.new()
 			blade_mesh.top_radius = 0.0
-			blade_mesh.bottom_radius = rng.randf_range(0.07, 0.12)
-			blade_mesh.height = rng.randf_range(0.35, 0.7)
+			blade_mesh.bottom_radius = rng.randf_range(0.045, 0.085)
+			blade_mesh.height = rng.randf_range(0.28, 0.62)
 			blade_mesh.radial_segments = 4
 			blade.mesh = blade_mesh
 			blade.material_override = grass_tuft_materials[rng.randi_range(0, grass_tuft_materials.size() - 1)]
-			blade.position = Vector3(rng.randf_range(-0.16, 0.16), blade_mesh.height * 0.42, rng.randf_range(-0.13, 0.13))
-			blade.rotation.z = rng.randf_range(-0.28, 0.28)
+			blade.position = Vector3(rng.randf_range(-0.18, 0.18), blade_mesh.height * 0.42, rng.randf_range(-0.16, 0.16))
+			blade.rotation.z = rng.randf_range(-0.34, 0.34)
 			tuft_root.add_child(blade)
+
+
+func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) -> void:
+	var pebble_count: int = rng.randi_range(2, 4)
+	for pebble_index: int in range(pebble_count):
+		var pebble := MeshInstance3D.new()
+		var pebble_mesh := SphereMesh.new()
+		var pebble_radius: float = rng.randf_range(0.035, 0.12)
+		pebble_mesh.radius = pebble_radius
+		pebble_mesh.height = pebble_radius * rng.randf_range(1.2, 2.0)
+		pebble_mesh.radial_segments = 8
+		pebble_mesh.rings = 4
+		pebble.mesh = pebble_mesh
+		pebble.material_override = rock_material
+		pebble.position = Vector3(
+			rng.randf_range(-segment_length * 0.46, segment_length * 0.46),
+			pebble_radius * 0.35,
+			side * rng.randf_range(3.7, 5.8)
+		)
+		pebble.rotation = Vector3(
+			rng.randf_range(-0.35, 0.35),
+			rng.randf_range(-PI, PI),
+			rng.randf_range(-0.35, 0.35)
+		)
+		parent.add_child(pebble)
 
 
 func _create_background_tree(world_position: Vector3, tree_scale: float) -> void:
@@ -724,6 +772,35 @@ func _create_background_tree(world_position: Vector3, tree_scale: float) -> void
 		canopy.scale = Vector3(1.0 - float(tier) * 0.12, 1.0 + float(tier) * 0.04, 0.9)
 		canopy.position = Vector3(rng.randf_range(-0.16, 0.16), 2.35 + float(tier) * rng.randf_range(0.38, 0.55), rng.randf_range(-0.14, 0.14))
 		tree_root.add_child(canopy)
+
+
+func _create_background_bush(world_position: Vector3, bush_scale: float) -> void:
+	var bush_root: Node3D = Node3D.new()
+	bush_root.name = "BackgroundBush"
+	bush_root.position = world_position
+	bush_root.rotation.y = rng.randf_range(-PI, PI)
+	bush_root.scale = Vector3.ONE * bush_scale
+	terrain_root.add_child(bush_root)
+	for cluster_index: int in range(rng.randi_range(3, 5)):
+		var cluster_mesh := SphereMesh.new()
+		cluster_mesh.radius = rng.randf_range(0.42, 0.72)
+		cluster_mesh.height = cluster_mesh.radius * rng.randf_range(1.5, 2.1)
+		cluster_mesh.radial_segments = 12
+		cluster_mesh.rings = 6
+		var cluster := MeshInstance3D.new()
+		cluster.mesh = cluster_mesh
+		cluster.material_override = tree_leaf_materials[rng.randi_range(0, tree_leaf_materials.size() - 1)]
+		cluster.position = Vector3(
+			rng.randf_range(-0.38, 0.38),
+			rng.randf_range(0.35, 0.68),
+			rng.randf_range(-0.30, 0.30)
+		)
+		cluster.rotation = Vector3(
+			rng.randf_range(-0.25, 0.25),
+			rng.randf_range(-PI, PI),
+			rng.randf_range(-0.25, 0.25)
+		)
+		bush_root.add_child(cluster)
 
 
 func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: float) -> void:
