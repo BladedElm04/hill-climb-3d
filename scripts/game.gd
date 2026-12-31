@@ -3,6 +3,7 @@ extends Node3D
 const VehicleScript = preload("res://scripts/vehicle.gd")
 const PickupScript = preload("res://scripts/pickup.gd")
 const GroundShader = preload("res://shaders/ground.gdshader")
+const WaterShader = preload("res://shaders/water.gdshader")
 const SEGMENT_LENGTH := 10.0
 const GENERATE_AHEAD := 115.0
 const KEEP_BEHIND := 500.0
@@ -38,10 +39,18 @@ var terrain_side_material: StandardMaterial3D
 var grass_tuft_materials: Array[StandardMaterial3D] = []
 var tree_trunk_materials: Array[StandardMaterial3D] = []
 var tree_leaf_materials: Array[StandardMaterial3D] = []
-var dirt_ground_texture: ImageTexture
-var grass_ground_texture: ImageTexture
-var ground_normal_texture: ImageTexture
-var ground_roughness_texture: ImageTexture
+var dirt_ground_texture: Texture2D
+var grass_ground_texture: Texture2D
+var dirt_normal_texture: Texture2D
+var grass_normal_texture: Texture2D
+var dirt_roughness_texture: Texture2D
+var grass_roughness_texture: Texture2D
+var mud_albedo_texture: Texture2D
+var mud_normal_texture: Texture2D
+var mud_roughness_texture: Texture2D
+var rock_albedo_texture: Texture2D
+var rock_normal_texture: Texture2D
+var rock_roughness_texture: Texture2D
 var rng := RandomNumberGenerator.new()
 var next_x := -20.0
 var terrain_y := 0.0
@@ -89,11 +98,18 @@ func _ready() -> void:
 	segment_material.uv1_triplanar = true
 	segment_material.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	segment_material.roughness = 1.0
-	var ground_textures: Array[ImageTexture] = _build_ground_textures()
-	dirt_ground_texture = ground_textures[0]
-	grass_ground_texture = ground_textures[1]
-	ground_normal_texture = ground_textures[2]
-	ground_roughness_texture = ground_textures[3]
+	dirt_ground_texture = load("res://assets/textures/pbr_ground/dirt_albedo.png") as Texture2D
+	grass_ground_texture = load("res://assets/textures/pbr_ground/grass_albedo.png") as Texture2D
+	dirt_normal_texture = load("res://assets/textures/pbr_ground/dirt_normal.png") as Texture2D
+	grass_normal_texture = load("res://assets/textures/pbr_ground/grass_normal.png") as Texture2D
+	dirt_roughness_texture = load("res://assets/textures/pbr_ground/dirt_roughness.png") as Texture2D
+	grass_roughness_texture = load("res://assets/textures/pbr_ground/grass_roughness.png") as Texture2D
+	mud_albedo_texture = load("res://assets/textures/pbr_ground/mud_albedo.png") as Texture2D
+	mud_normal_texture = load("res://assets/textures/pbr_ground/mud_normal.png") as Texture2D
+	mud_roughness_texture = load("res://assets/textures/pbr_ground/mud_roughness.png") as Texture2D
+	rock_albedo_texture = load("res://assets/textures/pbr_ground/rock_albedo.png") as Texture2D
+	rock_normal_texture = load("res://assets/textures/pbr_ground/rock_normal.png") as Texture2D
+	rock_roughness_texture = load("res://assets/textures/pbr_ground/rock_roughness.png") as Texture2D
 	for width_index: int in range(5):
 		var trail_width: float = 5.5 + float(width_index) * 0.5
 		terrain_materials.append(_build_terrain_material(trail_width))
@@ -115,19 +131,13 @@ func _ready() -> void:
 		leaf_material.albedo_color = leaf_color
 		leaf_material.roughness = 1.0
 		tree_leaf_materials.append(leaf_material)
-	mud_material = StandardMaterial3D.new()
-	mud_material.albedo_color = Color(0.19, 0.12, 0.07)
-	mud_material.roughness = 1.0
-	water_material = StandardMaterial3D.new()
-	water_material.albedo_color = Color(0.08, 0.32, 0.48, 0.82)
-	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water_material.roughness = 0.22
+	mud_material = _build_pbr_material(mud_albedo_texture, mud_normal_texture, mud_roughness_texture, 0.72, Vector3(0.48, 0.48, 0.48))
+	water_material = ShaderMaterial.new()
+	water_material.shader = WaterShader
 	bridge_material = StandardMaterial3D.new()
 	bridge_material.albedo_color = Color(0.34, 0.22, 0.12)
 	bridge_material.roughness = 0.95
-	rock_material = StandardMaterial3D.new()
-	rock_material.albedo_color = Color(0.28, 0.29, 0.30)
-	rock_material.roughness = 1.0
+	rock_material = _build_pbr_material(rock_albedo_texture, rock_normal_texture, rock_roughness_texture, 0.82, Vector3(0.72, 0.72, 0.72))
 	if PHYSICS_TEST_MODE:
 		rng.seed = PHYSICS_TEST_SEED
 	else:
@@ -702,16 +712,32 @@ func _sample_periodic_noise(u: float, v: float, frequency: int, grid: PackedFloa
 	return lerpf(top, bottom, blend_y)
 
 
+func _build_pbr_material(albedo: Texture2D, normal: Texture2D, roughness_map: Texture2D, normal_strength: float, texture_scale: Vector3) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = albedo
+	material.normal_enabled = normal != null
+	material.normal_texture = normal
+	material.normal_scale = normal_strength
+	material.roughness_texture = roughness_map
+	material.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	material.roughness = 0.9
+	material.uv1_triplanar = true
+	material.uv1_scale = texture_scale
+	return material
+
+
 func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = GroundShader
 	material.set_shader_parameter("dirt_albedo", dirt_ground_texture)
 	material.set_shader_parameter("grass_albedo", grass_ground_texture)
-	material.set_shader_parameter("ground_normal", ground_normal_texture)
-	material.set_shader_parameter("ground_roughness", ground_roughness_texture)
+	material.set_shader_parameter("dirt_normal", dirt_normal_texture)
+	material.set_shader_parameter("grass_normal", grass_normal_texture)
+	material.set_shader_parameter("dirt_roughness", dirt_roughness_texture)
+	material.set_shader_parameter("grass_roughness", grass_roughness_texture)
 	material.set_shader_parameter("trail_width", trail_width)
 	material.set_shader_parameter("texture_scale", 0.28)
-	material.set_shader_parameter("normal_strength", 0.88)
+	material.set_shader_parameter("normal_strength", 0.82)
 	return material
 
 
