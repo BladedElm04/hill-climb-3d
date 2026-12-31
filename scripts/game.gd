@@ -953,16 +953,15 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 		segment.rotation.z = atan2(point_b.y - point_a.y, point_b.x - point_a.x)
 		terrain_root.add_child(segment)
 
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(segment_length, 0.6, 12.0)
 		var visual := MeshInstance3D.new()
-		visual.mesh = mesh
-		visual.material_override = dirt_ground_material
+		visual.mesh = _create_slab_side_mesh(segment_length, 0.6, 12.0)
+		visual.material_override = terrain_side_material
 		segment.add_child(visual)
+		_create_track_surface(segment, segment_length, midpoint.x, atan2(point_b.y - point_a.y, point_b.x - point_a.x), 6.0)
 
 		var collision := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
-		shape.size = mesh.size
+		shape.size = Vector3(segment_length, 0.6, 12.0)
 		collision.shape = shape
 		segment.add_child(collision)
 
