@@ -5,10 +5,12 @@ signal died(reason: String)
 const WHEEL_RADIUS := 0.48
 const SUSPENSION_REST_LENGTH: float = 0.62
 const SUSPENSION_MAX_LENGTH: float = 1.22
-const MIN_SPRING_STIFFNESS: float = 24.0
-const MAX_SPRING_STIFFNESS: float = 48.0
-const MIN_SPRING_DAMPING: float = 1.5
-const MAX_SPRING_DAMPING: float = 5.5
+const MAX_VISUAL_DROOP: float = 0.92
+const MIN_SPRING_STIFFNESS: float = 28.0
+const MAX_SPRING_STIFFNESS: float = 62.0
+const MIN_SPRING_DAMPING: float = 3.8
+const MAX_SPRING_DAMPING: float = 8.0
+const MAX_SUSPENSION_TENSION: float = 18.0
 const WHEEL_INERTIA: float = 0.32
 
 var wheel_nodes: Array[Node3D] = []
@@ -41,6 +43,8 @@ func _ready() -> void:
 	gravity_scale = 1.0
 	linear_damp = 0.08
 	angular_damp = 0.45
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3(-0.08, 0.08, 0.0)
 	continuous_cd = true
 	can_sleep = false
 	axis_lock_linear_z = true
@@ -149,7 +153,7 @@ func _process(delta: float) -> void:
 	camera_rig.global_basis = Basis.IDENTITY
 
 
-func _apply_suspension(_delta: float) -> int:
+func _apply_suspension(delta: float) -> int:
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var suspension_progress: float = clampf(float(suspension_level) / 8.0, 0.0, 1.0)
 	var spring_strength: float = lerpf(MIN_SPRING_STIFFNESS, MAX_SPRING_STIFFNESS, suspension_progress)
@@ -167,8 +171,10 @@ func _apply_suspension(_delta: float) -> int:
 		query.exclude = [get_rid()]
 		var hit := space_state.intersect_ray(query)
 		if hit.is_empty():
-			var droop_target: Vector3 = anchor + Vector3.DOWN * suspension_travel
-			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, 0.25)
+			# Keep the wheel visually attached to the chassis during flight.
+			var droop_target: Vector3 = anchor + Vector3.DOWN * MAX_VISUAL_DROOP
+			var visual_follow: float = minf(delta * 12.0, 1.0)
+			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, visual_follow)
 			continue
 		var distance: float = ray_start.distance_to(hit.position)
 		var compression: float = SUSPENSION_REST_LENGTH - distance
@@ -176,16 +182,19 @@ func _apply_suspension(_delta: float) -> int:
 		var contact_point: Vector3 = hit.position + normal * WHEEL_RADIUS
 		var offset: Vector3 = contact_point - global_position
 		var point_velocity: Vector3 = linear_velocity + angular_velocity.cross(offset)
-		if compression > 0.0:
-			var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, 0.0, 110.0)
+		# The spring resists compression and extension; the lower tension clamp
+		# prevents the wheel from pulling the chassis sharply toward the ground.
+		var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, -MAX_SUSPENSION_TENSION, 110.0)
+		if absf(spring_force) > 0.5:
 			apply_force(normal * spring_force, offset)
-			wheel_normal_load[i] = spring_force
-			wheel_contact_points[i] = contact_point
-			wheel_contact_normals[i] = normal
-			contacts += 1
-			normal_sum += normal
+		wheel_normal_load[i] = maxf(spring_force, 0.0)
+		wheel_contact_points[i] = contact_point
+		wheel_contact_normals[i] = normal
+		contacts += 1
+		normal_sum += normal
 		var target_position: Vector3 = to_local(contact_point)
-		wheel_nodes[i].position = wheel_nodes[i].position.lerp(target_position, 0.55)
+		var visual_follow: float = minf(delta * 18.0, 1.0)
+		wheel_nodes[i].position = wheel_nodes[i].position.lerp(target_position, visual_follow)
 	if contacts > 0:
 		last_ground_normal = (normal_sum / float(contacts)).normalized()
 	return contacts
