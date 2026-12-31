@@ -204,6 +204,13 @@ func _apply_suspension(delta: float) -> int:
 			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, airborne_visual_follow)
 			continue
 		var distance: float = maxf(0.0, ray_start.distance_to(hit.position) - RAYCAST_ORIGIN_LIFT)
+		if distance > SUSPENSION_MAX_LENGTH:
+			# A ray may still see the ground after the suspension has reached full droop.
+			# Do not visually pin the wheel to that distant surface during a wheelie.
+			var droop_target: Vector3 = anchor + Vector3.DOWN * MAX_VISUAL_DROOP
+			var airborne_visual_follow: float = minf(delta * 12.0, 1.0)
+			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, airborne_visual_follow)
+			continue
 		var suspension_length: float = clampf(distance, SUSPENSION_MIN_LENGTH, SUSPENSION_MAX_LENGTH)
 		var compression: float = SUSPENSION_REST_LENGTH - suspension_length
 		var normal: Vector3 = hit.normal.normalized()
