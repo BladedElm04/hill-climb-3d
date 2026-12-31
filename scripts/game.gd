@@ -78,10 +78,12 @@ func _ready() -> void:
 	segment_material = StandardMaterial3D.new()
 	segment_material.albedo_texture = _build_dirt_texture()
 	segment_material.uv1_triplanar = true
-	segment_material.uv1_scale = Vector3(0.42, 0.42, 0.42)
+	segment_material.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	segment_material.roughness = 1.0
 	grass_material = StandardMaterial3D.new()
-	grass_material.albedo_color = Color(0.24, 0.39, 0.13)
+	grass_material.albedo_texture = _build_grass_texture()
+	grass_material.uv1_triplanar = true
+	grass_material.uv1_scale = Vector3(0.28, 0.28, 0.28)
 	grass_material.roughness = 1.0
 	grass_tuft_material = StandardMaterial3D.new()
 	grass_tuft_material.albedo_color = Color(0.31, 0.48, 0.16)
@@ -486,18 +488,20 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	mesh.size = Vector3(length, 0.6, 12.0)
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
-	visual.material_override = segment_material
+	# The full terrain slab is grassy; only the central wheel corridor is dirt.
+	visual.material_override = grass_material
 	segment.add_child(visual)
 
-	# Decorative shoulders and grass stay outside the central wheel path.
-	var shoulder_mesh: BoxMesh = BoxMesh.new()
-	shoulder_mesh.size = Vector3(length, 0.035, 1.35)
+	var trail_mesh: BoxMesh = BoxMesh.new()
+	trail_mesh.size = Vector3(length + 0.04, 0.035, 7.2)
+	var trail_visual: MeshInstance3D = MeshInstance3D.new()
+	trail_visual.mesh = trail_mesh
+	trail_visual.material_override = segment_material
+	trail_visual.position = Vector3(0.0, 0.067, 0.0)
+	segment.add_child(trail_visual)
+
+	# Sparse grass tufts grow along the outer shoulders, away from the wheels.
 	for side: float in [-1.0, 1.0]:
-		var shoulder: MeshInstance3D = MeshInstance3D.new()
-		shoulder.mesh = shoulder_mesh
-		shoulder.material_override = grass_material
-		shoulder.position = Vector3(0.0, 0.067, side * 5.25)
-		segment.add_child(shoulder)
 		_create_grass_tufts(segment, side, length)
 
 	var collision := CollisionShape3D.new()
@@ -534,25 +538,36 @@ func _build_dirt_texture() -> ImageTexture:
 	texture_rng.seed = 734921
 	for y: int in range(128):
 		for x: int in range(128):
-			var variation: float = texture_rng.randf_range(-0.075, 0.075)
-			var base_color: Color = Color(0.39, 0.27, 0.16)
 			var grain: float = texture_rng.randf()
-			# Darker, irregular longitudinal bands suggest compacted tire paths.
-			var rut_pattern: float = sin(float(y) * 0.105 + sin(float(x) * 0.045) * 0.7)
-			if absf(rut_pattern) > 0.88 and grain > 0.24:
-				base_color = Color(0.27, 0.19, 0.12)
-			elif grain > 0.94:
-				base_color = Color(0.22, 0.16, 0.105)
-			elif grain < 0.08:
-				base_color = Color(0.53, 0.39, 0.24)
-			# Broad, softly varying green patches make the road edges feel
-			# overgrown instead of looking like a uniformly brown slab.
-			var vegetation_pattern: float = sin(float(x) * 0.16 + sin(float(y) * 0.09) * 1.8) * cos(float(y) * 0.14 + sin(float(x) * 0.11) * 1.5)
-			if vegetation_pattern > 0.76 and grain > 0.16:
-				base_color = Color(0.25, 0.34, 0.14) if grain > 0.55 else Color(0.32, 0.39, 0.17)
+			var variation: float = texture_rng.randf_range(-0.035, 0.035)
+			var base_color: Color = Color(0.34, 0.255, 0.18)
+			if grain > 0.965:
+				base_color = Color(0.20, 0.155, 0.115)
+			elif grain < 0.045:
+				base_color = Color(0.43, 0.335, 0.245)
 			base_color.r = clampf(base_color.r + variation, 0.0, 1.0)
-			base_color.g = clampf(base_color.g + variation * 0.8, 0.0, 1.0)
-			base_color.b = clampf(base_color.b + variation * 0.55, 0.0, 1.0)
+			base_color.g = clampf(base_color.g + variation, 0.0, 1.0)
+			base_color.b = clampf(base_color.b + variation, 0.0, 1.0)
+			image.set_pixel(x, y, base_color)
+	return ImageTexture.create_from_image(image)
+
+
+func _build_grass_texture() -> ImageTexture:
+	var image: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	var texture_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	texture_rng.seed = 194725
+	for y: int in range(128):
+		for x: int in range(128):
+			var grain: float = texture_rng.randf()
+			var variation: float = texture_rng.randf_range(-0.045, 0.045)
+			var base_color: Color = Color(0.19, 0.255, 0.13)
+			if grain > 0.94:
+				base_color = Color(0.115, 0.16, 0.09)
+			elif grain < 0.07:
+				base_color = Color(0.27, 0.31, 0.17)
+			base_color.r = clampf(base_color.r + variation, 0.0, 1.0)
+			base_color.g = clampf(base_color.g + variation, 0.0, 1.0)
+			base_color.b = clampf(base_color.b + variation * 0.7, 0.0, 1.0)
 			image.set_pixel(x, y, base_color)
 	return ImageTexture.create_from_image(image)
 
