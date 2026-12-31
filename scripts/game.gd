@@ -220,7 +220,8 @@ func _apply_upgrades() -> void:
 	vehicle.engine_level = upgrades.engine
 	vehicle.suspension_level = upgrades.suspension
 	vehicle.tire_level = upgrades.tires
-	vehicle.angular_damp = maxf(1.2, 2.2 - float(upgrades.tires) * 0.12)
+	# Tire upgrades affect grip only; suspension damping is handled per wheel.
+	vehicle.angular_damp = 0.45
 
 
 func _setup_hud() -> void:
@@ -391,7 +392,7 @@ func _show_garage() -> void:
 	var column := menu_panel.get_child(0) as VBoxContainer
 	_make_label(column, "AVAILABLE COINS  %d" % coins, 16)
 	_make_upgrade_row(column, "ENGINE", "engine", "More acceleration")
-	_make_upgrade_row(column, "SUSPENSION", "suspension", "Improved landing control")
+	_make_upgrade_row(column, "SUSPENSION", "suspension", "Less bouncing and better landing control")
 	_make_upgrade_row(column, "TIRES", "tires", "Better grip and stability")
 	_make_upgrade_row(column, "FUEL TANK", "fuel", "More time per run")
 	_add_menu_button(column, "BACK TO MENU", _show_main_menu)
