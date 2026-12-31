@@ -41,6 +41,7 @@ var tree_leaf_materials: Array[StandardMaterial3D] = []
 var dirt_ground_texture: ImageTexture
 var grass_ground_texture: ImageTexture
 var ground_normal_texture: ImageTexture
+var ground_roughness_texture: ImageTexture
 var rng := RandomNumberGenerator.new()
 var next_x := -20.0
 var terrain_y := 0.0
@@ -92,6 +93,7 @@ func _ready() -> void:
 	dirt_ground_texture = ground_textures[0]
 	grass_ground_texture = ground_textures[1]
 	ground_normal_texture = ground_textures[2]
+	ground_roughness_texture = ground_textures[3]
 	for width_index: int in range(5):
 		var trail_width: float = 5.5 + float(width_index) * 0.5
 		terrain_materials.append(_build_terrain_material(trail_width))
@@ -593,15 +595,20 @@ func _build_dirt_texture() -> ImageTexture:
 
 
 func _build_ground_textures() -> Array[ImageTexture]:
-	const texture_size: int = 128
+	# Generate tileable, world-scale ground maps once at startup. The 512px
+	# textures provide enough detail for close gameplay views without large
+	# external assets or per-frame texture work.
+	const texture_size: int = 512
 	var dirt_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var grass_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(texture_size * texture_size)
+	var roughness_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var texture_rng := RandomNumberGenerator.new()
 	texture_rng.seed = 194725
 	var noise_grids: Array[PackedFloat32Array] = []
-	for frequency: int in [12, 40, 64]:
+	var noise_frequencies: Array[int] = [8, 24, 64, 128, 256]
+	for frequency: int in noise_frequencies:
 		var noise_grid := PackedFloat32Array()
 		noise_grid.resize(frequency * frequency)
 		for cell_index: int in range(noise_grid.size()):
@@ -609,16 +616,47 @@ func _build_ground_textures() -> Array[ImageTexture]:
 		noise_grids.append(noise_grid)
 	for y: int in range(texture_size):
 		for x: int in range(texture_size):
-			var u: float = float(x) / texture_size
-			var v: float = float(y) / texture_size
-			var coarse: float = _sample_periodic_noise(u, v, 12, noise_grids[0])
-			var fine: float = _sample_periodic_noise(u, v, 40, noise_grids[1])
-			var grit: float = _sample_periodic_noise(u, v, 64, noise_grids[2])
-			var dirt_variation: float = coarse * 0.07 + fine * 0.045 + grit * 0.025
-			var grass_variation: float = coarse * 0.075 + fine * 0.04
-			dirt_image.set_pixel(x, y, Color(0.32 + dirt_variation, 0.245 + dirt_variation * 0.78, 0.17 + dirt_variation * 0.52))
-			grass_image.set_pixel(x, y, Color(0.23 + grass_variation * 0.65, 0.30 + grass_variation, 0.16 + grass_variation * 0.4))
-			heights[x + y * texture_size] = coarse * 0.014 + fine * 0.007 + grit * 0.003
+			var u: float = float(x) / float(texture_size)
+			var v: float = float(y) / float(texture_size)
+			var broad: float = _sample_periodic_noise(u, v, 8, noise_grids[0])
+			var medium: float = _sample_periodic_noise(u, v, 24, noise_grids[1])
+			var fine: float = _sample_periodic_noise(u, v, 64, noise_grids[2])
+			var grain: float = _sample_periodic_noise(u, v, 128, noise_grids[3])
+			var micro: float = _sample_periodic_noise(u, v, 256, noise_grids[4])
+			var dirt_variation: float = broad * 0.060 + medium * 0.052 + fine * 0.034 + grain * 0.020 + micro * 0.012
+			var pebble_signal: float = fine * 0.52 + grain * 0.33 + micro * 0.15
+			var dirt_color: Color = Color(
+				0.31 + dirt_variation,
+				0.225 + dirt_variation * 0.78,
+				0.145 + dirt_variation * 0.55
+			)
+			if pebble_signal > 0.66:
+				var pebble_amount: float = clampf((pebble_signal - 0.66) * 1.9, 0.0, 0.48)
+				dirt_color = dirt_color.lerp(Color(0.43, 0.385, 0.31), pebble_amount)
+			elif pebble_signal < -0.70:
+				var dark_soil_amount: float = clampf((-pebble_signal - 0.70) * 1.8, 0.0, 0.28)
+				dirt_color = dirt_color.lerp(Color(0.16, 0.115, 0.075), dark_soil_amount)
+			dirt_image.set_pixel(x, y, dirt_color)
+
+			# Grass uses longer, directional noise streaks plus fine color breakup.
+			var blade_noise: float = _sample_periodic_noise(u, v * 2.0, 128, noise_grids[3])
+			var grass_variation: float = broad * 0.060 + medium * 0.040 + fine * 0.020 + blade_noise * 0.025
+			var grass_color: Color = Color(
+				0.19 + grass_variation * 0.62,
+				0.265 + grass_variation,
+				0.115 + grass_variation * 0.46
+			)
+			if blade_noise > 0.58:
+				grass_color = grass_color.lerp(Color(0.34, 0.36, 0.16), 0.16)
+			elif blade_noise < -0.62:
+				grass_color = grass_color.lerp(Color(0.105, 0.17, 0.075), 0.18)
+			grass_image.set_pixel(x, y, grass_color)
+
+			# A restrained height field drives the tangent-space normal map.
+			heights[x + y * texture_size] = broad * 0.010 + medium * 0.007 + fine * 0.004 + grain * 0.002
+			var roughness_value: float = clampf(0.91 + broad * 0.025 - medium * 0.018 + micro * 0.012, 0.84, 0.98)
+			roughness_image.set_pixel(x, y, Color(roughness_value, roughness_value, roughness_value, 1.0))
+
 	var normal_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	for y: int in range(texture_size):
 		for x: int in range(texture_size):
@@ -626,27 +664,35 @@ func _build_ground_textures() -> Array[ImageTexture]:
 			var right_x: int = posmod(x + 1, texture_size)
 			var down_y: int = posmod(y - 1, texture_size)
 			var up_y: int = posmod(y + 1, texture_size)
-			var dx: float = (heights[right_x + y * texture_size] - heights[left_x + y * texture_size]) * 34.0
-			var dy: float = (heights[x + up_y * texture_size] - heights[x + down_y * texture_size]) * 34.0
+			var dx: float = (heights[right_x + y * texture_size] - heights[left_x + y * texture_size]) * 46.0
+			var dy: float = (heights[x + up_y * texture_size] - heights[x + down_y * texture_size]) * 46.0
 			var normal: Vector3 = Vector3(-dx, -dy, 1.0).normalized()
 			normal_image.set_pixel(x, y, Color(normal.x * 0.5 + 0.5, normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5, 1.0))
 	dirt_image.generate_mipmaps()
 	grass_image.generate_mipmaps()
 	normal_image.generate_mipmaps()
+	roughness_image.generate_mipmaps()
 	return [
 		ImageTexture.create_from_image(dirt_image),
 		ImageTexture.create_from_image(grass_image),
-		ImageTexture.create_from_image(normal_image)
+		ImageTexture.create_from_image(normal_image),
+		ImageTexture.create_from_image(roughness_image)
 	]
 
-
 func _sample_periodic_noise(u: float, v: float, frequency: int, grid: PackedFloat32Array) -> float:
+	# Wrap both coordinates before indexing. Some callers sample beyond one
+	# texture period (for example v * 2.0), which can otherwise produce
+	# cell_y == frequency and read one element past the PackedFloat32Array.
+	if frequency <= 0 or grid.size() < frequency * frequency:
+		return 0.0
 	var grid_x: float = u * frequency
 	var grid_y: float = v * frequency
-	var cell_x: int = floori(grid_x)
-	var cell_y: int = floori(grid_y)
-	var blend_x: float = grid_x - float(cell_x)
-	var blend_y: float = grid_y - float(cell_y)
+	var raw_cell_x: int = floori(grid_x)
+	var raw_cell_y: int = floori(grid_y)
+	var blend_x: float = grid_x - float(raw_cell_x)
+	var blend_y: float = grid_y - float(raw_cell_y)
+	var cell_x: int = posmod(raw_cell_x, frequency)
+	var cell_y: int = posmod(raw_cell_y, frequency)
 	blend_x = blend_x * blend_x * (3.0 - 2.0 * blend_x)
 	blend_y = blend_y * blend_y * (3.0 - 2.0 * blend_y)
 	var grid_next_x: int = posmod(cell_x + 1, frequency)
@@ -662,9 +708,10 @@ func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 	material.set_shader_parameter("dirt_albedo", dirt_ground_texture)
 	material.set_shader_parameter("grass_albedo", grass_ground_texture)
 	material.set_shader_parameter("ground_normal", ground_normal_texture)
+	material.set_shader_parameter("ground_roughness", ground_roughness_texture)
 	material.set_shader_parameter("trail_width", trail_width)
-	material.set_shader_parameter("texture_scale", 0.48)
-	material.set_shader_parameter("normal_strength", 0.7)
+	material.set_shader_parameter("texture_scale", 0.28)
+	material.set_shader_parameter("normal_strength", 0.88)
 	return material
 
 
@@ -673,12 +720,14 @@ func _create_track_surface(parent: Node3D, segment_length: float, center_x: floa
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half_length: float = segment_length * 0.5
 	var texture_start_x: float = center_x - half_length * cos(slope)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -10.0), Vector2(texture_start_x, 10.0))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, 10.0), Vector2(texture_start_x, -10.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, 10.0), Vector2(texture_start_x + segment_length * cos(slope), -10.0))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -10.0), Vector2(texture_start_x, 10.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, 10.0), Vector2(texture_start_x + segment_length * cos(slope), -10.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, -10.0), Vector2(texture_start_x + segment_length * cos(slope), 10.0))
+	# Match the visible surface exactly to the 12 m terrain slab and collider.
+	# UVs remain in world metres so adjacent segments share one continuous scale.
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -6.0), Vector2(texture_start_x, 6.0))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, 6.0), Vector2(texture_start_x, -6.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, 6.0), Vector2(texture_start_x + segment_length * cos(slope), -6.0))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -6.0), Vector2(texture_start_x, 6.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, 6.0), Vector2(texture_start_x + segment_length * cos(slope), -6.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, -6.0), Vector2(texture_start_x + segment_length * cos(slope), 6.0))
 	surface.generate_tangents()
 	var surface_instance := MeshInstance3D.new()
 	surface_instance.name = "GroundSurface"
