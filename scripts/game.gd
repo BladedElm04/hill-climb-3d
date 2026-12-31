@@ -722,7 +722,7 @@ func _build_pbr_material(albedo: Texture2D, normal: Texture2D, roughness_map: Te
 	material.roughness_texture = roughness_map
 	material.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	material.roughness = 0.9
-	material.uv1_triplanar = true
+	material.uv1_triplanar = false
 	material.uv1_scale = texture_scale
 	return material
 
@@ -759,7 +759,7 @@ func _create_ground_strip(parent: Node3D, segment_length: float, texture_start_x
 	var half_length: float = segment_length * 0.5
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) )
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min))
 	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_max), Vector2(texture_start_x, -z_max) )
 	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) )
 	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) )
