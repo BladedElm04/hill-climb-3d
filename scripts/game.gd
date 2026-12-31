@@ -226,7 +226,10 @@ func _generate_until(target_x: float) -> void:
 		# sharp crests. The profile keeps changing so the route is not one long climb.
 		var difficulty := clampf(maxf(next_x, 0.0) / 1500.0, 0.0, 1.0)
 		var bridge_section: float = fposmod(next_x, SOFT_BRIDGE_INTERVAL)
+		var bridge_cycle_start: float = floorf(next_x / SOFT_BRIDGE_INTERVAL) * SOFT_BRIDGE_INTERVAL
+		var bridge_start_x: float = bridge_cycle_start + SOFT_BRIDGE_START
 		var in_soft_bridge: bool = bridge_section >= SOFT_BRIDGE_START and bridge_section < SOFT_BRIDGE_END
+		var in_bridge_approach: bool = next_x >= bridge_start_x - 40.0 and next_x < bridge_start_x
 		if next_x < 70.0:
 			terrain_slope = 0.0
 		else:
@@ -247,6 +250,13 @@ func _generate_until(target_x: float) -> void:
 				target_slope += 0.26 + difficulty * 0.18
 			elif section > 300.0 and section < 365.0:
 				target_slope += sin((section - 300.0) / 7.0) * (0.20 + difficulty * 0.12)
+			if in_bridge_approach:
+				# Build a deliberate climb toward the bridge crest. Smoothly blend
+				# the procedural profile into a steeper approach over the last 40 m.
+				var approach_progress: float = clampf((next_x - (bridge_start_x - 40.0)) / 40.0, 0.0, 1.0)
+				var approach_blend: float = approach_progress * approach_progress * (3.0 - 2.0 * approach_progress)
+				var approach_slope: float = 0.40 + difficulty * 0.10
+				target_slope = lerpf(target_slope, approach_slope, approach_blend)
 			terrain_slope = lerpf(terrain_slope, target_slope, 0.72)
 			var max_initial_grade: float = 0.58 if next_x < 180.0 else 0.78 + difficulty * 0.42
 			terrain_slope = clampf(terrain_slope, -max_initial_grade, max_initial_grade)
@@ -257,7 +267,9 @@ func _generate_until(target_x: float) -> void:
 		var rise := terrain_slope * SEGMENT_LENGTH
 		var next_y := clampf(terrain_y + rise, -5.0, 42.0 + next_x * 0.045)
 		if in_soft_bridge:
-			if is_equal_approx(bridge_section, SOFT_BRIDGE_START):
+			# Spawn on the first generated segment inside the bridge interval.
+			# This avoids relying on floating-point equality at one exact X value.
+			if bridge_section < SOFT_BRIDGE_START + SEGMENT_LENGTH:
 				_create_soft_bridge(next_x, terrain_y, next_y, SOFT_BRIDGE_END - SOFT_BRIDGE_START)
 		else:
 			_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
