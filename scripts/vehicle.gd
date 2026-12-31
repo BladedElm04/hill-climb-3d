@@ -5,8 +5,10 @@ signal died(reason: String)
 const WHEEL_RADIUS := 0.48
 const SUSPENSION_REST_LENGTH: float = 0.62
 const SUSPENSION_MAX_LENGTH: float = 1.22
-const SPRING_STIFFNESS: float = 48.0
-const SPRING_DAMPING: float = 5.5
+const MIN_SPRING_STIFFNESS: float = 24.0
+const MAX_SPRING_STIFFNESS: float = 48.0
+const MIN_SPRING_DAMPING: float = 1.5
+const MAX_SPRING_DAMPING: float = 5.5
 const WHEEL_INERTIA: float = 0.32
 
 var wheel_nodes: Array[Node3D] = []
@@ -38,7 +40,7 @@ func _ready() -> void:
 	mass = 1.4
 	gravity_scale = 1.0
 	linear_damp = 0.08
-	angular_damp = 2.2
+	angular_damp = 0.45
 	continuous_cd = true
 	can_sleep = false
 	axis_lock_linear_z = true
@@ -62,12 +64,14 @@ func _physics_process(delta: float) -> void:
 	var driven_wheels: int = 0
 	var forward: Vector3 = global_basis.x.normalized()
 	var turbo_multiplier: float = 1.0 if not turbo_active else 1.65
-	var engine_force: float = (24.0 + float(engine_level) * 3.2) * throttle * turbo_multiplier
-	var brake_force: float = (22.0 + float(tire_level) * 1.5) * brake
+	var drive_input: float = throttle - brake
+	var drive_multiplier: float = turbo_multiplier if throttle > brake else 1.0
+	var engine_force: float = (24.0 + float(engine_level) * 3.2) * drive_input * drive_multiplier
 	var upright_amount: float = global_basis.y.dot(Vector3.UP)
 	var upright: bool = upright_amount > 0.1
 	for i in range(wheel_nodes.size()):
-		var is_driven_wheel: bool = i >= 2
+		# Wheel anchors are created rear axle first (negative X), then front axle.
+		var is_driven_wheel: bool = i < 2
 		var normal_load: float = wheel_normal_load[i]
 		if grounded and upright and normal_load > 0.0:
 			var contact_normal: Vector3 = wheel_contact_normals[i]
@@ -79,8 +83,7 @@ func _physics_process(delta: float) -> void:
 			var traction_limit: float = normal_load * grip
 			var requested_force: float = 0.0
 			if is_driven_wheel:
-				requested_force += engine_force * 0.5
-				requested_force -= signf(longitudinal_speed) * brake_force * 0.5
+				requested_force = engine_force * 0.5
 			var actual_force: float = clampf(requested_force, -traction_limit, traction_limit)
 			apply_force(wheel_forward * actual_force, contact_offset)
 			if is_driven_wheel:
@@ -97,16 +100,16 @@ func _physics_process(delta: float) -> void:
 			else:
 				var target_passive_speed: float = longitudinal_speed / WHEEL_RADIUS
 				wheel_angular_speed[i] = lerpf(wheel_angular_speed[i], target_passive_speed, minf(delta * 10.0, 1.0))
-			wheel_spin[i] += wheel_angular_speed[i] * delta
+			wheel_spin[i] -= wheel_angular_speed[i] * delta
 			if is_driven_wheel:
 				driven_wheels += 1
 		else:
 			wheel_normal_load[i] = 0.0
 			wheel_angular_speed[i] = lerpf(wheel_angular_speed[i], 0.0, minf(delta * 2.0, 1.0))
-			wheel_spin[i] += wheel_angular_speed[i] * delta
+			wheel_spin[i] -= wheel_angular_speed[i] * delta
 	if driven_wheels > 0:
 		slip_amount = total_slip / float(driven_wheels)
-	engine_rpm = clampf(900.0 + absf((wheel_angular_speed[2] + wheel_angular_speed[3]) * 0.5) * 115.0, 900.0, 8500.0)
+	engine_rpm = clampf(900.0 + absf((wheel_angular_speed[0] + wheel_angular_speed[1]) * 0.5) * 115.0, 900.0, 8500.0)
 	if throttle > 0.65 and turbo_charge < 100.0:
 		turbo_charge = minf(100.0, turbo_charge + delta * (10.0 + absf(linear_velocity.x) * 0.8))
 	if not turbo_active and throttle > 0.65 and turbo_charge >= 99.0:
@@ -118,10 +121,11 @@ func _physics_process(delta: float) -> void:
 
 	# Air controls only change pitch. Ground braking is ordinary tire braking.
 	if not grounded:
-		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 7.0 - angular_velocity.z * 3.5))
+		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 7.0 - angular_velocity.z * 0.8))
 	else:
-		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 3.2))
-	angular_velocity.z = clampf(angular_velocity.z, -3.2, 3.2)
+		# Keep only light rotational damping so suspension and landings can rock the chassis.
+		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 0.75))
+	angular_velocity.z = clampf(angular_velocity.z, -5.5, 5.5)
 
 	for i in range(wheel_nodes.size()):
 		wheel_nodes[i].rotation.z = wheel_spin[i]
@@ -147,8 +151,10 @@ func _process(delta: float) -> void:
 
 func _apply_suspension(_delta: float) -> int:
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var spring_strength: float = SPRING_STIFFNESS
-	var suspension_travel: float = SUSPENSION_MAX_LENGTH + float(suspension_level) * 0.035
+	var suspension_progress: float = clampf(float(suspension_level) / 8.0, 0.0, 1.0)
+	var spring_strength: float = lerpf(MIN_SPRING_STIFFNESS, MAX_SPRING_STIFFNESS, suspension_progress)
+	var damping: float = lerpf(MIN_SPRING_DAMPING, MAX_SPRING_DAMPING, suspension_progress)
+	var suspension_travel: float = SUSPENSION_MAX_LENGTH
 	var contacts: int = 0
 	var normal_sum := Vector3.ZERO
 	for i in range(wheel_anchors.size()):
@@ -161,8 +167,8 @@ func _apply_suspension(_delta: float) -> int:
 		query.exclude = [get_rid()]
 		var hit := space_state.intersect_ray(query)
 		if hit.is_empty():
-			var rest_target: Vector3 = anchor + Vector3.DOWN * SUSPENSION_REST_LENGTH
-			wheel_nodes[i].position = wheel_nodes[i].position.lerp(rest_target, 0.25)
+			var droop_target: Vector3 = anchor + Vector3.DOWN * suspension_travel
+			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, 0.25)
 			continue
 		var distance: float = ray_start.distance_to(hit.position)
 		var compression: float = SUSPENSION_REST_LENGTH - distance
@@ -171,7 +177,6 @@ func _apply_suspension(_delta: float) -> int:
 		var offset: Vector3 = contact_point - global_position
 		var point_velocity: Vector3 = linear_velocity + angular_velocity.cross(offset)
 		if compression > 0.0:
-			var damping: float = SPRING_DAMPING + float(suspension_level) * 0.55
 			var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, 0.0, 110.0)
 			apply_force(normal * spring_force, offset)
 			wheel_normal_load[i] = spring_force
