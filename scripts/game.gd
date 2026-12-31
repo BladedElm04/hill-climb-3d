@@ -596,7 +596,7 @@ func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: St
 	if kind == "water":
 		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 13.0, "grip": 0.72})
 	else:
-		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 22.0, "grip": 0.58})
+		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 44.0, "grip": 0.58})
 
 
 func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
