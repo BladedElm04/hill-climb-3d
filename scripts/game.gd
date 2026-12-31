@@ -32,6 +32,10 @@ var game_over_panel: PanelContainer
 var garage_panel: PanelContainer
 var menu_panel: PanelContainer
 var segment_material: StandardMaterial3D
+var grass_material: StandardMaterial3D
+var grass_tuft_material: StandardMaterial3D
+var tree_trunk_material: StandardMaterial3D
+var tree_leaf_material: StandardMaterial3D
 var rng := RandomNumberGenerator.new()
 var next_x := -20.0
 var terrain_y := 0.0
@@ -72,8 +76,22 @@ func _ready() -> void:
 	pickup_root.name = "Pickups"
 	add_child(pickup_root)
 	segment_material = StandardMaterial3D.new()
-	segment_material.albedo_color = Color(0.43, 0.34, 0.23)
+	segment_material.albedo_texture = _build_dirt_texture()
+	segment_material.uv1_triplanar = true
+	segment_material.uv1_scale = Vector3(0.42, 0.42, 0.42)
 	segment_material.roughness = 1.0
+	grass_material = StandardMaterial3D.new()
+	grass_material.albedo_color = Color(0.24, 0.39, 0.13)
+	grass_material.roughness = 1.0
+	grass_tuft_material = StandardMaterial3D.new()
+	grass_tuft_material.albedo_color = Color(0.31, 0.48, 0.16)
+	grass_tuft_material.roughness = 1.0
+	tree_trunk_material = StandardMaterial3D.new()
+	tree_trunk_material.albedo_color = Color(0.25, 0.14, 0.075)
+	tree_trunk_material.roughness = 1.0
+	tree_leaf_material = StandardMaterial3D.new()
+	tree_leaf_material.albedo_color = Color(0.16, 0.34, 0.12)
+	tree_leaf_material.roughness = 1.0
 	mud_material = StandardMaterial3D.new()
 	mud_material.albedo_color = Color(0.19, 0.12, 0.07)
 	mud_material.roughness = 1.0
@@ -470,6 +488,18 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	visual.mesh = mesh
 	visual.material_override = segment_material
 	segment.add_child(visual)
+
+	# Decorative shoulders and grass stay outside the central wheel path.
+	var shoulder_mesh: BoxMesh = BoxMesh.new()
+	shoulder_mesh.size = Vector3(length, 0.035, 1.35)
+	for side: float in [-1.0, 1.0]:
+		var shoulder: MeshInstance3D = MeshInstance3D.new()
+		shoulder.mesh = shoulder_mesh
+		shoulder.material_override = grass_material
+		shoulder.position = Vector3(0.0, 0.067, side * 5.25)
+		segment.add_child(shoulder)
+		_create_grass_tufts(segment, side, length)
+
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = mesh.size
@@ -486,6 +516,84 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		rail_shape.size = Vector3(length, 7.0, 0.45)
 		rail_collision.shape = rail_shape
 		rail.add_child(rail_collision)
+
+	# Repeating low-poly trees sit behind the playable lane, like classic racers.
+	if int(roundi(x1 / SEGMENT_LENGTH)) % 3 == 0:
+		var tree_x: float = (x1 + x2) * 0.5
+		var tree_y: float = (y1 + y2) * 0.5 - 0.1
+		_create_background_tree(Vector3(tree_x, tree_y, -25.0), rng.randf_range(0.85, 1.2))
+		if rng.randf() < 0.55:
+			_create_background_tree(Vector3(tree_x + rng.randf_range(7.0, 13.0), tree_y - 0.5, -31.0), rng.randf_range(0.65, 0.9))
+
+
+func _build_dirt_texture() -> ImageTexture:
+	var image: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	var texture_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	texture_rng.seed = 734921
+	for y: int in range(128):
+		for x: int in range(128):
+			var variation: float = texture_rng.randf_range(-0.075, 0.075)
+			var base_color: Color = Color(0.39, 0.27, 0.16)
+			var grain: float = texture_rng.randf()
+			if grain > 0.94:
+				base_color = Color(0.22, 0.16, 0.105)
+			elif grain < 0.08:
+				base_color = Color(0.53, 0.39, 0.24)
+			base_color.r = clampf(base_color.r + variation, 0.0, 1.0)
+			base_color.g = clampf(base_color.g + variation * 0.8, 0.0, 1.0)
+			base_color.b = clampf(base_color.b + variation * 0.55, 0.0, 1.0)
+			image.set_pixel(x, y, base_color)
+	return ImageTexture.create_from_image(image)
+
+
+func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
+	var tuft_count: int = rng.randi_range(1, 2)
+	for tuft_index: int in range(tuft_count):
+		var tuft_root: Node3D = Node3D.new()
+		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.42, segment_length * 0.42), 0.08, side * rng.randf_range(4.65, 5.75))
+		parent.add_child(tuft_root)
+		for blade_index: int in range(3):
+			var blade: MeshInstance3D = MeshInstance3D.new()
+			var blade_mesh: ConeMesh = ConeMesh.new()
+			blade_mesh.bottom_radius = rng.randf_range(0.07, 0.12)
+			blade_mesh.height = rng.randf_range(0.35, 0.7)
+			blade_mesh.radial_segments = 4
+			blade.mesh = blade_mesh
+			blade.material_override = grass_tuft_material
+			blade.position = Vector3(rng.randf_range(-0.16, 0.16), blade_mesh.height * 0.42, rng.randf_range(-0.13, 0.13))
+			blade.rotation.z = rng.randf_range(-0.28, 0.28)
+			tuft_root.add_child(blade)
+
+
+func _create_background_tree(world_position: Vector3, tree_scale: float) -> void:
+	var tree_root: Node3D = Node3D.new()
+	tree_root.name = "BackgroundTree"
+	tree_root.position = world_position
+	tree_root.scale = Vector3.ONE * tree_scale
+	terrain_root.add_child(tree_root)
+
+	var trunk_mesh: CylinderMesh = CylinderMesh.new()
+	trunk_mesh.top_radius = 0.16
+	trunk_mesh.bottom_radius = 0.24
+	trunk_mesh.height = 2.8
+	trunk_mesh.radial_segments = 6
+	var trunk: MeshInstance3D = MeshInstance3D.new()
+	trunk.mesh = trunk_mesh
+	trunk.material_override = tree_trunk_material
+	trunk.position.y = 1.35
+	tree_root.add_child(trunk)
+
+	for tier: int in range(3):
+		var canopy_mesh: ConeMesh = ConeMesh.new()
+		canopy_mesh.bottom_radius = 1.35 - float(tier) * 0.25
+		canopy_mesh.height = 2.4
+		canopy_mesh.radial_segments = 7
+		var canopy: MeshInstance3D = MeshInstance3D.new()
+		canopy.mesh = canopy_mesh
+		canopy.material_override = tree_leaf_material
+		canopy.position.y = 2.0 + float(tier) * 0.85
+		canopy.rotation.y = float(tier) * 0.35
+		tree_root.add_child(canopy)
 
 
 func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: float) -> void:
