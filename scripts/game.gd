@@ -35,6 +35,8 @@ var garage_panel: PanelContainer
 var menu_panel: PanelContainer
 var segment_material: StandardMaterial3D
 var terrain_materials: Array[ShaderMaterial] = []
+var dirt_ground_material: StandardMaterial3D
+var grass_ground_material: StandardMaterial3D
 var terrain_side_material: StandardMaterial3D
 var grass_tuft_materials: Array[StandardMaterial3D] = []
 var tree_trunk_materials: Array[StandardMaterial3D] = []
@@ -110,9 +112,8 @@ func _ready() -> void:
 	rock_albedo_texture = load("res://assets/textures/pbr_ground/rock_albedo.png") as Texture2D
 	rock_normal_texture = load("res://assets/textures/pbr_ground/rock_normal.png") as Texture2D
 	rock_roughness_texture = load("res://assets/textures/pbr_ground/rock_roughness.png") as Texture2D
-	for width_index: int in range(5):
-		var trail_width: float = 5.5 + float(width_index) * 0.5
-		terrain_materials.append(_build_terrain_material(trail_width))
+	dirt_ground_material = _build_pbr_material(dirt_ground_texture, dirt_normal_texture, dirt_roughness_texture, 0.68, Vector3(0.28, 0.28, 0.28))
+	grass_ground_material = _build_pbr_material(grass_ground_texture, grass_normal_texture, grass_roughness_texture, 0.58, Vector3(0.28, 0.28, 0.28))
 	terrain_side_material = StandardMaterial3D.new()
 	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
 	terrain_side_material.roughness = 0.98
@@ -742,25 +743,34 @@ func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 
 
 func _create_track_surface(parent: Node3D, segment_length: float, center_x: float, slope: float, trail_width: float) -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half_length: float = segment_length * 0.5
 	var texture_start_x: float = center_x - half_length * cos(slope)
-	# Match the visible surface exactly to the 12 m terrain slab and collider.
-	# UVs remain in world metres so adjacent segments share one continuous scale.
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -6.0), Vector2(texture_start_x, 6.0))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, 6.0), Vector2(texture_start_x, -6.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, 6.0), Vector2(texture_start_x + segment_length * cos(slope), -6.0))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -6.0), Vector2(texture_start_x, 6.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, 6.0), Vector2(texture_start_x + segment_length * cos(slope), -6.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, -6.0), Vector2(texture_start_x + segment_length * cos(slope), 6.0))
+	var half_trail: float = clampf(trail_width * 0.5, 2.5, 3.75)
+	# Use standard PBR materials directly so the imported image maps are visible
+	# independently of custom shader support in the active renderer.
+	_create_ground_strip(parent, segment_length, texture_start_x, slope, -half_trail, half_trail, dirt_ground_material)
+	_create_ground_strip(parent, segment_length, texture_start_x, slope, -6.0, -half_trail, grass_ground_material)
+	_create_ground_strip(parent, segment_length, texture_start_x, slope, half_trail, 6.0, grass_ground_material)
+
+
+func _create_ground_strip(parent: Node3D, segment_length: float, texture_start_x: float, slope: float, z_min: float, z_max: float, material: StandardMaterial3D) -> void:
+	if z_max - z_min < 0.02:
+		return
+	var half_length: float = segment_length * 0.5
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) * 0.28)
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_max), Vector2(texture_start_x, -z_max) * 0.28)
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) * 0.28)
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) * 0.28)
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) * 0.28)
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_min), Vector2(texture_start_x + segment_length * cos(slope), -z_min) * 0.28)
 	surface.generate_tangents()
 	var surface_instance := MeshInstance3D.new()
-	surface_instance.name = "GroundSurface"
+	surface_instance.name = "GroundPBRStrip"
 	surface_instance.mesh = surface.commit()
-	surface_instance.material_override = terrain_materials[clampi(roundi((trail_width - 5.5) / 0.5), 0, terrain_materials.size() - 1)]
+	surface_instance.material_override = material
 	parent.add_child(surface_instance)
-
 
 func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vector2) -> void:
 	surface.set_normal(Vector3.UP)
