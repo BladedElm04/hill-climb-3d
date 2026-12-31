@@ -474,17 +474,24 @@ func _build_vehicle() -> void:
 
 
 func _update_suspension_visuals() -> void:
+	# Coilovers sit just inboard of each tire. Their endpoints are recalculated
+	# from the live wheel pivots every frame, so they follow full suspension travel.
 	for i in range(mini(4, suspension_visual_roots.size())):
 		var root := suspension_visual_roots[i]
 		if not is_instance_valid(root) or i >= wheel_nodes.size():
 			continue
-		var upper := wheel_anchors[i] + Vector3(0.0, -0.02, 0.0)
-		var lower: Vector3 = wheel_nodes[i].position + Vector3(0.0, 0.12, 0.0)
+		var side_sign := signf(wheel_anchors[i].z)
+		var inward_offset := Vector3(0.08, 0.0, -side_sign * 0.20)
+		var upper: Vector3 = wheel_anchors[i] + Vector3(0.0, 0.02, 0.0) + inward_offset
+		var lower: Vector3 = wheel_nodes[i].position + Vector3(0.0, 0.10, 0.0) + inward_offset
 		var span := lower - upper
 		var length := maxf(span.length(), 0.22)
 		root.position = (upper + lower) * 0.5
 		root.basis = Basis(Quaternion(Vector3.UP, span.normalized()))
 		root.scale = Vector3(1.0, length / 0.84, 1.0)
+
+	# The axle tube must stop at the inner sidewalls, not run through the hubs.
+	# Wheel pairs are ordered rear-left/right then front-left/right.
 	for axle_index in range(mini(2, axle_visual_roots.size())):
 		var left_index := axle_index * 2
 		var right_index := left_index + 1
@@ -495,10 +502,12 @@ func _update_suspension_visuals() -> void:
 			continue
 		var left_pos: Vector3 = wheel_nodes[left_index].position
 		var right_pos: Vector3 = wheel_nodes[right_index].position
-		var span := right_pos - left_pos
-		root.position = (left_pos + right_pos) * 0.5
-		root.basis = Basis(Quaternion(Vector3.UP, span.normalized()))
-		root.scale = Vector3(1.0, maxf(span.length(), 0.1), 1.0)
+		var center := (left_pos + right_pos) * 0.5
+		var side_direction := (right_pos - left_pos).normalized()
+		var axle_length := maxf(left_pos.distance_to(right_pos) - 0.42, 0.35)
+		root.position = center
+		root.basis = Basis(Quaternion(Vector3.UP, side_direction))
+		root.scale = Vector3(1.0, axle_length, 1.0)
 
 
 func _update_driver_visual(delta: float) -> void:
