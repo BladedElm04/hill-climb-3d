@@ -143,17 +143,23 @@ func _update_vehicle_surface() -> void:
 func _update_soft_bridges(delta: float) -> void:
 	if soft_bridge_planks.is_empty():
 		return
+	var retained_planks: Array[Dictionary] = []
 	for i in range(soft_bridge_planks.size()):
 		var plank_data: Dictionary = soft_bridge_planks[i]
-		var plank: AnimatableBody3D = plank_data["body"] as AnimatableBody3D
-		if not is_instance_valid(plank):
+		var plank_ref: Variant = plank_data.get("body")
+		# queue_free() objects remain valid until the end of the frame, so
+		# reject both freed and queued instances before casting or accessing them.
+		if not is_instance_valid(plank_ref) or plank_ref.is_queued_for_deletion():
+			continue
+		var plank: AnimatableBody3D = plank_ref as AnimatableBody3D
+		if plank == null:
 			continue
 		var plank_x: float = float(plank_data["x"])
 		var base_y: float = float(plank_data["base_y"])
 		var displacement: float = float(plank_data["displacement"])
 		var spring_velocity: float = float(plank_data["velocity"])
 		var target_displacement: float = 0.0
-		if is_instance_valid(vehicle) and vehicle.global_position.y > base_y - 1.0 and vehicle.global_position.y < base_y + 4.0:
+		if is_instance_valid(vehicle) and not vehicle.is_queued_for_deletion() and vehicle.global_position.y > base_y - 1.0 and vehicle.global_position.y < base_y + 4.0:
 			# Spread the load over neighboring boards so the bridge bends like a
 			# suspended rope deck instead of dropping one isolated plank at a time.
 			var distance_from_vehicle: float = absf(vehicle.global_position.x - plank_x)
@@ -164,14 +170,26 @@ func _update_soft_bridges(delta: float) -> void:
 		plank.position.y = base_y - displacement
 		plank_data["displacement"] = displacement
 		plank_data["velocity"] = spring_velocity
-		soft_bridge_planks[i] = plank_data
+		retained_planks.append(plank_data)
+	soft_bridge_planks = retained_planks
+
+	var retained_ropes: Array[Dictionary] = []
 	for rope_data in soft_bridge_rope_segments:
-		var cable: MeshInstance3D = rope_data["mesh"] as MeshInstance3D
-		var start_plank: AnimatableBody3D = rope_data["start"] as AnimatableBody3D
-		var end_plank: AnimatableBody3D = rope_data["end"] as AnimatableBody3D
-		var side: float = float(rope_data["side"])
-		if not is_instance_valid(cable) or not is_instance_valid(start_plank) or not is_instance_valid(end_plank):
+		var cable_ref: Variant = rope_data.get("mesh")
+		var start_ref: Variant = rope_data.get("start")
+		var end_ref: Variant = rope_data.get("end")
+		if not is_instance_valid(cable_ref) or cable_ref.is_queued_for_deletion():
 			continue
+		if not is_instance_valid(start_ref) or start_ref.is_queued_for_deletion():
+			continue
+		if not is_instance_valid(end_ref) or end_ref.is_queued_for_deletion():
+			continue
+		var cable: MeshInstance3D = cable_ref as MeshInstance3D
+		var start_plank: AnimatableBody3D = start_ref as AnimatableBody3D
+		var end_plank: AnimatableBody3D = end_ref as AnimatableBody3D
+		if cable == null or start_plank == null or end_plank == null:
+			continue
+		var side: float = float(rope_data["side"])
 		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 3.0)
 		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.08, side * 3.0)
 		var rope_vector: Vector3 = rope_end - rope_start
@@ -180,7 +198,8 @@ func _update_soft_bridges(delta: float) -> void:
 		cable.quaternion = Quaternion(Vector3.UP, rope_vector.normalized())
 		cable.scale = Vector3.ONE
 		cable.scale.y = rope_length * 0.5
-
+		retained_ropes.append(rope_data)
+	soft_bridge_rope_segments = retained_ropes
 
 func _setup_environment() -> void:
 	var world := WorldEnvironment.new()
@@ -407,10 +426,10 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 
 func _cleanup_terrain(before_x: float) -> void:
 	for segment in terrain_root.get_children():
-		if segment.global_position.x < before_x:
+		if is_instance_valid(segment) and not segment.is_queued_for_deletion() and segment.global_position.x < before_x:
 			segment.queue_free()
 	for pickup in pickup_root.get_children():
-		if pickup.global_position.x < before_x:
+		if is_instance_valid(pickup) and not pickup.is_queued_for_deletion() and pickup.global_position.x < before_x:
 			pickup.queue_free()
 	var retained_hazards: Array[Dictionary] = []
 	for hazard in surface_hazards:
@@ -419,17 +438,26 @@ func _cleanup_terrain(before_x: float) -> void:
 	surface_hazards = retained_hazards
 	var retained_planks: Array[Dictionary] = []
 	for plank_data in soft_bridge_planks:
-		var plank: AnimatableBody3D = plank_data["body"] as AnimatableBody3D
-		if is_instance_valid(plank) and plank.global_position.x >= before_x:
+		var plank_ref: Variant = plank_data.get("body")
+		if not is_instance_valid(plank_ref) or plank_ref.is_queued_for_deletion():
+			continue
+		if plank_ref.global_position.x >= before_x:
 			retained_planks.append(plank_data)
 	soft_bridge_planks = retained_planks
 	var retained_ropes: Array[Dictionary] = []
 	for rope_data in soft_bridge_rope_segments:
-		var cable: MeshInstance3D = rope_data["mesh"] as MeshInstance3D
-		if is_instance_valid(cable) and cable.global_position.x >= before_x:
+		var cable_ref: Variant = rope_data.get("mesh")
+		var start_ref: Variant = rope_data.get("start")
+		var end_ref: Variant = rope_data.get("end")
+		if not is_instance_valid(cable_ref) or cable_ref.is_queued_for_deletion():
+			continue
+		if not is_instance_valid(start_ref) or start_ref.is_queued_for_deletion():
+			continue
+		if not is_instance_valid(end_ref) or end_ref.is_queued_for_deletion():
+			continue
+		if cable_ref.global_position.x >= before_x:
 			retained_ropes.append(rope_data)
 	soft_bridge_rope_segments = retained_ropes
-
 
 func _spawn_pickup(x: float, y: float, kind: String) -> void:
 	var pickup = PickupScript.new()
