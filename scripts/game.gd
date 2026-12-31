@@ -74,7 +74,7 @@ var surface_hazards: Array[Dictionary] = []
 var soft_bridge_planks: Array[Dictionary] = []
 var soft_bridge_rope_segments: Array[Dictionary] = []
 var mud_material: StandardMaterial3D
-var water_material: StandardMaterial3D
+var water_material: ShaderMaterial
 var bridge_material: StandardMaterial3D
 var rock_material: StandardMaterial3D
 var trail_width_current: float = 6.0
