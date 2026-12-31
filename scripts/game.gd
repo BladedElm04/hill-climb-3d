@@ -759,12 +759,12 @@ func _create_ground_strip(parent: Node3D, segment_length: float, texture_start_x
 	var half_length: float = segment_length * 0.5
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) * 0.28)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_max), Vector2(texture_start_x, -z_max) * 0.28)
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) * 0.28)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) * 0.28)
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) * 0.28)
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_min), Vector2(texture_start_x + segment_length * cos(slope), -z_min) * 0.28)
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) )
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_max), Vector2(texture_start_x, -z_max) )
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) )
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, z_min), Vector2(texture_start_x, -z_min) )
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_max), Vector2(texture_start_x + segment_length * cos(slope), -z_max) )
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, z_min), Vector2(texture_start_x + segment_length * cos(slope), -z_min) )
 	surface.generate_tangents()
 	var surface_instance := MeshInstance3D.new()
 	surface_instance.name = "GroundPBRStrip"
