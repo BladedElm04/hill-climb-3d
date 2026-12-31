@@ -232,7 +232,7 @@ func _generate_until(target_x: float) -> void:
 		# Use a deterministic per-cycle variation so generation remains stable
 		# even when terrain is created in several smaller batches.
 		var bridge_variation: float = absf(sin(bridge_cycle_start * 0.017 + 1.3))
-		var bridge_length: float = 30.0 + float(roundi(bridge_variation * 3.0)) * 10.0
+		var bridge_length: float = SOFT_BRIDGE_MIN_LENGTH + float(roundi(bridge_variation * ((SOFT_BRIDGE_MAX_LENGTH - SOFT_BRIDGE_MIN_LENGTH) / 10.0))) * 10.0
 		var in_soft_bridge: bool = bridge_section >= SOFT_BRIDGE_START and bridge_section < SOFT_BRIDGE_START + bridge_length
 		var in_bridge_approach: bool = next_x >= bridge_start_x - 40.0 and next_x < bridge_start_x
 		if next_x < 70.0:
