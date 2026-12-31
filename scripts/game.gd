@@ -101,7 +101,7 @@ var world_environment: Environment
 var sky_visual: ProceduralSkyMaterial
 var sun_light: DirectionalLight3D
 var rain_particles: CPUParticles3D
-var environment_clock: float = 0.0
+var environment_clock: float = 105.0
 var weather_clock: float = 0.0
 var weather_target: float = 0.0
 var rain_strength: float = 0.0
