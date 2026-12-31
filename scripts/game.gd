@@ -169,15 +169,15 @@ func _update_soft_bridges(delta: float) -> void:
 					continue
 				var wheel_x: float = vehicle.wheel_contact_points[wheel_index].x
 				var distance_from_wheel: float = absf(wheel_x - plank_x)
-				var wheel_load_factor: float = clampf(wheel_load / 45.0, 0.0, 1.0)
-				var wheel_influence: float = 0.13 * wheel_load_factor * exp(-pow(distance_from_wheel / 2.8, 2.0))
+				var wheel_load_factor: float = clampf(wheel_load / 50.0, 0.0, 1.0)
+				var wheel_influence: float = 0.30 * wheel_load_factor * exp(-pow(distance_from_wheel / 1.45, 2.0))
 				target_displacement += wheel_influence
-			target_displacement = clampf(target_displacement, 0.0, 0.58)
+			target_displacement = clampf(target_displacement, 0.0, 0.62)
 		# Lower stiffness and damping let neighboring boards flex together
 		# instead of behaving like a rigid platform.
-		var spring_acceleration: float = (target_displacement - displacement) * 15.0 - spring_velocity * 5.0
+		var spring_acceleration: float = (target_displacement - displacement) * 9.0 - spring_velocity * 3.2
 		spring_velocity += spring_acceleration * delta
-		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.68)
+		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.62)
 		plank.position.y = base_y - displacement
 		plank_data["displacement"] = displacement
 		plank_data["velocity"] = spring_velocity
@@ -411,7 +411,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
-	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) - 0.025
+	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.035
 	var bridge_planks: Array[AnimatableBody3D] = []
 	for i in range(SOFT_BRIDGE_PLANK_COUNT):
 		var progress: float = (float(i) + 0.5) / float(SOFT_BRIDGE_PLANK_COUNT)
