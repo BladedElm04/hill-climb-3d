@@ -124,16 +124,17 @@ func _ready() -> void:
 	rock_albedo_texture = RockAlbedo
 	rock_normal_texture = RockNormal
 	rock_roughness_texture = RockRoughness
-	dirt_ground_material = _build_pbr_material(dirt_ground_texture, null, null, 0.0, Vector3(0.25, 0.25, 0.25))
+	dirt_ground_material = _build_pbr_material(dirt_ground_texture, null, null, 0.0, Vector3(0.55, 0.55, 0.55))
 	dirt_ground_material.albedo_color = Color(0.78, 0.78, 0.78, 1.0)
 	dirt_ground_material.roughness = 1.0
-	grass_ground_material = _build_pbr_material(grass_ground_texture, null, null, 0.0, Vector3(0.075, 0.075, 0.075))
+	grass_ground_material = _build_pbr_material(grass_ground_texture, null, null, 0.0, Vector3(0.55, 0.55, 0.55))
 	grass_ground_material.albedo_color = Color(0.78, 0.78, 0.78, 1.0)
 	grass_ground_material.roughness = 1.0
 	print("[PBR] Ground albedo-only test | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size(), " | UV scale: 0.25 | normal maps disabled temporarily")
 	terrain_side_material = StandardMaterial3D.new()
 	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
 	terrain_side_material.roughness = 0.98
+	terrain_side_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for grass_color: Color in [Color(0.23, 0.32, 0.16), Color(0.26, 0.33, 0.17), Color(0.21, 0.29, 0.15)]:
 		var grass_material := StandardMaterial3D.new()
 		grass_material.albedo_color = grass_color
@@ -551,10 +552,8 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	terrain_root.add_child(segment)
 	var surface_length := Vector2(x2 - x1, y2 - y1).length()
 	var length: float = surface_length + 0.5
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(length, 0.6, 12.0)
 	var visual := MeshInstance3D.new()
-	visual.mesh = mesh
+	visual.mesh = _create_slab_side_mesh(length, 0.6, 12.0)
 	# The box remains the exact collision/render slab; this thin top surface
 	# provides continuous world-scale UVs without changing gameplay geometry.
 	if trail_width_change_countdown <= 0:
@@ -562,7 +561,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		trail_width_change_countdown = rng.randi_range(3, 7)
 	trail_width_current = lerpf(trail_width_current, trail_width_target, 0.34)
 	trail_width_change_countdown -= 1
-	visual.material_override = dirt_ground_material
+	visual.material_override = terrain_side_material
 	segment.add_child(visual)
 	_create_track_surface(segment, surface_length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
 
@@ -573,7 +572,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = mesh.size
+	shape.size = Vector3(length, 0.6, 12.0)
 	collision.shape = shape
 	segment.add_child(collision)
 
@@ -741,6 +740,7 @@ func _build_pbr_material(albedo: Texture2D, normal: Texture2D, roughness_map: Te
 	material.roughness = 0.9
 	material.uv1_triplanar = false
 	material.uv1_scale = texture_scale
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return material
 
 
@@ -757,6 +757,29 @@ func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 	material.set_shader_parameter("texture_scale", 0.28)
 	material.set_shader_parameter("normal_strength", 0.82)
 	return material
+
+
+func _create_slab_side_mesh(length: float, height: float, width: float) -> ArrayMesh:
+	# The collision slab remains a full box, but its render mesh deliberately
+	# omits the top face. The textured top strips are the only visible top,
+	# preventing z-fighting between two nearly coplanar surfaces.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x := length * 0.5
+	var y := height * 0.5
+	var z := width * 0.5
+	_add_slab_quad(surface, Vector3(-x, -y, -z), Vector3(x, -y, -z), Vector3(x, -y, z), Vector3(-x, -y, z), Vector3.DOWN)
+	_add_slab_quad(surface, Vector3(-x, -y, -z), Vector3(-x, y, -z), Vector3(x, y, -z), Vector3(x, -y, -z), Vector3.BACK)
+	_add_slab_quad(surface, Vector3(-x, -y, z), Vector3(x, -y, z), Vector3(x, y, z), Vector3(-x, y, z), Vector3.FORWARD)
+	_add_slab_quad(surface, Vector3(-x, -y, -z), Vector3(-x, -y, z), Vector3(-x, y, z), Vector3(-x, y, -z), Vector3.LEFT)
+	_add_slab_quad(surface, Vector3(x, -y, -z), Vector3(x, y, -z), Vector3(x, y, z), Vector3(x, -y, z), Vector3.RIGHT)
+	return surface.commit()
+
+
+func _add_slab_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
+	for vertex in [a, b, c, a, c, d]:
+		surface.set_normal(normal)
+		surface.add_vertex(vertex)
 
 
 func _create_track_surface(parent: Node3D, segment_length: float, center_x: float, slope: float, trail_width: float) -> void:
