@@ -11,7 +11,8 @@ const PHYSICS_TEST_MODE: bool = false
 const PHYSICS_TEST_SEED: int = 20261231
 const SOFT_BRIDGE_INTERVAL: float = 420.0
 const SOFT_BRIDGE_START: float = 240.0
-const SOFT_BRIDGE_END: float = 280.0
+const SOFT_BRIDGE_MIN_LENGTH: float = 30.0
+const SOFT_BRIDGE_MAX_LENGTH: float = 60.0
 const SOFT_BRIDGE_PLANK_COUNT: int = 56
 
 var vehicle: RigidBody3D
@@ -228,7 +229,11 @@ func _generate_until(target_x: float) -> void:
 		var bridge_section: float = fposmod(next_x, SOFT_BRIDGE_INTERVAL)
 		var bridge_cycle_start: float = floorf(next_x / SOFT_BRIDGE_INTERVAL) * SOFT_BRIDGE_INTERVAL
 		var bridge_start_x: float = bridge_cycle_start + SOFT_BRIDGE_START
-		var in_soft_bridge: bool = bridge_section >= SOFT_BRIDGE_START and bridge_section < SOFT_BRIDGE_END
+		# Use a deterministic per-cycle variation so generation remains stable
+		# even when terrain is created in several smaller batches.
+		var bridge_variation: float = absf(sin(bridge_cycle_start * 0.017 + 1.3))
+		var bridge_length: float = 30.0 + float(roundi(bridge_variation * 3.0)) * 10.0
+		var in_soft_bridge: bool = bridge_section >= SOFT_BRIDGE_START and bridge_section < SOFT_BRIDGE_START + bridge_length
 		var in_bridge_approach: bool = next_x >= bridge_start_x - 40.0 and next_x < bridge_start_x
 		if next_x < 70.0:
 			terrain_slope = 0.0
@@ -270,9 +275,12 @@ func _generate_until(target_x: float) -> void:
 			# Spawn on the first generated segment inside the bridge interval.
 			# This avoids relying on floating-point equality at one exact X value.
 			if bridge_section < SOFT_BRIDGE_START + SEGMENT_LENGTH:
-				_create_soft_bridge(next_x, terrain_y, next_y, SOFT_BRIDGE_END - SOFT_BRIDGE_START)
+				_create_soft_bridge(next_x, terrain_y, next_y, bridge_length)
 		else:
-			_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
+			if in_bridge_approach and next_x + SEGMENT_LENGTH >= bridge_start_x:
+				_create_bridge_transition_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
+			else:
+				_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
@@ -340,6 +348,55 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		rail_shape.size = Vector3(length, 7.0, 0.45)
 		rail_collision.shape = rail_shape
 		rail.add_child(rail_collision)
+
+
+func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: float) -> void:
+	# The final 20% of the approach eases into a horizontal bridge deck.
+	# Short rigid plates approximate a smooth bevel without a square end face.
+	var transition_points: Array[Vector2] = []
+	var sample_fractions: Array[float] = [0.0, 0.6, 0.8, 0.9, 1.0]
+	for sample_fraction in sample_fractions:
+		var sample_y: float = lerpf(y1, y2, sample_fraction)
+		if sample_fraction > 0.8:
+			var taper_progress: float = (sample_fraction - 0.8) / 0.2
+			var smooth_taper: float = taper_progress * taper_progress * (3.0 - 2.0 * taper_progress)
+			var taper_start_y: float = lerpf(y1, y2, 0.8)
+			sample_y = lerpf(taper_start_y, y2, smooth_taper)
+		transition_points.append(Vector2(lerpf(x1, x2, sample_fraction), sample_y))
+
+	for i in range(transition_points.size() - 1):
+		var point_a: Vector2 = transition_points[i]
+		var point_b: Vector2 = transition_points[i + 1]
+		var midpoint: Vector2 = (point_a + point_b) * 0.5
+		var segment_length: float = point_a.distance_to(point_b) + 0.04
+		var segment := StaticBody3D.new()
+		segment.name = "BridgeApproachBevel_%02d" % i
+		segment.position = Vector3(midpoint.x, midpoint.y - 0.25, 0.0)
+		segment.rotation.z = atan2(point_b.y - point_a.y, point_b.x - point_a.x)
+		terrain_root.add_child(segment)
+
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(segment_length, 0.6, 12.0)
+		var visual := MeshInstance3D.new()
+		visual.mesh = mesh
+		visual.material_override = segment_material
+		segment.add_child(visual)
+
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = mesh.size
+		collision.shape = shape
+		segment.add_child(collision)
+
+		for side in [-1.0, 1.0]:
+			var rail := StaticBody3D.new()
+			rail.position = Vector3(0.0, 2.8, side * 5.85)
+			segment.add_child(rail)
+			var rail_collision := CollisionShape3D.new()
+			var rail_shape := BoxShape3D.new()
+			rail_shape.size = Vector3(segment_length, 7.0, 0.45)
+			rail_collision.shape = rail_shape
+			rail.add_child(rail_collision)
 
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
