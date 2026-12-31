@@ -160,14 +160,24 @@ func _update_soft_bridges(delta: float) -> void:
 		var displacement: float = float(plank_data["displacement"])
 		var spring_velocity: float = float(plank_data["velocity"])
 		var target_displacement: float = 0.0
-		if is_instance_valid(vehicle) and not vehicle.is_queued_for_deletion() and vehicle.global_position.y > base_y - 1.0 and vehicle.global_position.y < base_y + 4.0:
-			# Spread the load over neighboring boards so the bridge bends like a
-			# suspended rope deck instead of dropping one isolated plank at a time.
-			var distance_from_vehicle: float = absf(vehicle.global_position.x - plank_x)
-			target_displacement = 0.52 * exp(-pow(distance_from_vehicle / 7.0, 2.0))
-		var spring_acceleration: float = (target_displacement - displacement) * 24.0 - spring_velocity * 7.5
+		if is_instance_valid(vehicle) and not vehicle.is_queued_for_deletion():
+			# Each wheel loads the boards beneath its own contact point. This
+			# makes the deck react to both axles instead of following chassis center.
+			for wheel_index in range(vehicle.wheel_contact_points.size()):
+				var wheel_load: float = vehicle.wheel_normal_load[wheel_index]
+				if wheel_load <= 0.5:
+					continue
+				var wheel_x: float = vehicle.wheel_contact_points[wheel_index].x
+				var distance_from_wheel: float = absf(wheel_x - plank_x)
+				var wheel_load_factor: float = clampf(wheel_load / 45.0, 0.0, 1.0)
+				var wheel_influence: float = 0.13 * wheel_load_factor * exp(-pow(distance_from_wheel / 2.8, 2.0))
+				target_displacement += wheel_influence
+			target_displacement = clampf(target_displacement, 0.0, 0.58)
+		# Lower stiffness and damping let neighboring boards flex together
+		# instead of behaving like a rigid platform.
+		var spring_acceleration: float = (target_displacement - displacement) * 15.0 - spring_velocity * 5.0
 		spring_velocity += spring_acceleration * delta
-		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.58)
+		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.68)
 		plank.position.y = base_y - displacement
 		plank_data["displacement"] = displacement
 		plank_data["velocity"] = spring_velocity
