@@ -4,6 +4,7 @@ const VehicleScript = preload("res://scripts/vehicle.gd")
 const PickupScript = preload("res://scripts/pickup.gd")
 const GroundShader = preload("res://shaders/ground.gdshader")
 const WaterShader = preload("res://shaders/water.gdshader")
+const MudShader = preload("res://shaders/mud.gdshader")
 const DirtAlbedo = preload("res://assets/textures/pbr_ground/dirt_albedo.png")
 const GrassAlbedo = preload("res://assets/textures/pbr_ground/grass_albedo.png")
 const DirtNormal = preload("res://assets/textures/pbr_ground/dirt_normal.png")
@@ -85,13 +86,17 @@ var touch_layer: CanvasLayer
 var surface_hazards: Array[Dictionary] = []
 var soft_bridge_planks: Array[Dictionary] = []
 var soft_bridge_rope_segments: Array[Dictionary] = []
-var mud_material: StandardMaterial3D
+var mud_material: ShaderMaterial
 var water_material: ShaderMaterial
 var bridge_material: StandardMaterial3D
 var rock_material: StandardMaterial3D
 var trail_width_current: float = 6.0
 var trail_width_target: float = 6.0
 var trail_width_change_countdown: int = 0
+var tire_mark_timer: float = 0.0
+var tire_mark_nodes: Array[MeshInstance3D] = []
+var tire_mark_material: StandardMaterial3D
+var dust_particles: CPUParticles3D
 
 
 func _ready() -> void:
@@ -143,16 +148,13 @@ func _ready() -> void:
 		leaf_material.albedo_color = leaf_color
 		leaf_material.roughness = 1.0
 		tree_leaf_materials.append(leaf_material)
-	mud_material = _build_pbr_material(mud_albedo_texture, mud_normal_texture, mud_roughness_texture, 0.24, Vector3(1.25, 1.25, 1.25))
-	# Mud should read as damp, compact earth rather than glossy plastic or oversized blobs.
-	# Use tighter tiling, restrained normal relief and stable high roughness; the
-	# generated roughness map is intentionally bypassed because its highlights
-	# make this small, flat hazard patch look uneven under the scene lighting.
-	mud_material.albedo_color = Color(0.78, 0.68, 0.56)
-	mud_material.normal_scale = 0.24
-	mud_material.roughness_texture = null
-	mud_material.roughness = 0.96
-	mud_material.metallic = 0.0
+	mud_material = ShaderMaterial.new()
+	mud_material.shader = MudShader
+	mud_material.set_shader_parameter("puddle_surface", false)
+	tire_mark_material = StandardMaterial3D.new()
+	tire_mark_material.albedo_color = Color(0.12, 0.075, 0.045, 0.34)
+	tire_mark_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tire_mark_material.roughness = 1.0
 	water_material = ShaderMaterial.new()
 	water_material.shader = WaterShader
 	bridge_material = StandardMaterial3D.new()
@@ -198,6 +200,7 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	_update_soft_bridges(delta)
 	_update_vehicle_surface()
+	_update_visual_effects(delta)
 
 
 func _update_vehicle_surface() -> void:
@@ -427,10 +430,10 @@ func _setup_environment() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.72, 0.79, 0.9)
-	environment.ambient_light_energy = 0.7
+	environment.ambient_light_energy = 0.76
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.69, 0.77, 0.81)
-	environment.fog_density = 0.0015
+	environment.fog_density = 0.0020
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.adjustment_enabled = true
 	environment.adjustment_brightness = 1.03
@@ -852,11 +855,12 @@ func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vecto
 
 
 func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
-	var tuft_count: int = rng.randi_range(3, 5)
+	var tuft_count: int = rng.randi_range(4, 6)
 	for tuft_index: int in range(tuft_count):
 		var tuft_root: Node3D = Node3D.new()
 		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.44, segment_length * 0.44), 0.12, side * rng.randf_range(4.25, 5.65))
 		tuft_root.rotation.y = rng.randf_range(-PI, PI)
+		tuft_root.scale = Vector3(rng.randf_range(0.78, 1.22), rng.randf_range(0.72, 1.28), rng.randf_range(0.78, 1.22))
 		parent.add_child(tuft_root)
 		var blade_count: int = rng.randi_range(5, 8)
 		for blade_index: int in range(blade_count):
@@ -1056,24 +1060,110 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 
 func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: String) -> void:
 	var midpoint_x: float = (x1 + x2) * 0.5
-	var midpoint_y: float = (y1 + y2) * 0.5 + 0.075
+	var midpoint_y: float = (y1 + y2) * 0.5 + 0.045
 	var slope: float = atan2(y2 - y1, x2 - x1)
-	var patch_mesh := BoxMesh.new()
-	patch_mesh.size = Vector3(SEGMENT_LENGTH - 1.0, 0.035, 5.8)
 	var patch := MeshInstance3D.new()
-	patch.mesh = patch_mesh
-	if kind == "water":
-		patch.material_override = water_material
-	else:
-		patch.material_override = mud_material
-	patch.position = Vector3(midpoint_x, midpoint_y, 0.0)
-	patch.rotation.z = slope
+	patch.name = "MudPatch" if kind == "mud" else "WaterPatch"
+	patch.mesh = _build_irregular_surface_mesh(midpoint_x, midpoint_y, slope, 4.25, 2.55, 0.035, 28)
+	patch.material_override = mud_material if kind == "mud" else water_material
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	terrain_root.add_child(patch)
+	if kind == "mud":
+		var puddle_material := ShaderMaterial.new()
+		puddle_material.shader = MudShader
+		puddle_material.set_shader_parameter("puddle_surface", true)
+		for puddle_index in range(rng.randi_range(1, 3)):
+			var puddle := MeshInstance3D.new()
+			puddle.name = "MudWetPocket"
+			var puddle_x: float = midpoint_x + rng.randf_range(-1.35, 1.35)
+			var puddle_z: float = rng.randf_range(-1.45, 1.45)
+			puddle.mesh = _build_irregular_surface_mesh(puddle_x, midpoint_y + 0.012, slope, rng.randf_range(0.45, 0.9), rng.randf_range(0.22, 0.52), 0.018, 20, puddle_z)
+			puddle.material_override = puddle_material
+			puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			terrain_root.add_child(puddle)
 	if kind == "water":
-		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 13.0, "grip": 0.72})
+		surface_hazards.append({"kind": kind, "x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 13.0, "grip": 0.72})
 	else:
-		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 44.0, "grip": 0.58})
+		surface_hazards.append({"kind": kind, "x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "y_start": lerpf(y1, y2, 0.05), "y_end": lerpf(y1, y2, 0.95), "drag": 44.0, "grip": 0.58)
 
+
+func _build_irregular_surface_mesh(center_x: float, center_y: float, slope: float, radius_x: float, radius_z: float, height: float, segments: int, center_z: float = 0.0) -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tangent := Vector2(cos(slope), sin(slope))
+	var center := Vector3(center_x, center_y + height, center_z)
+	var rings: Array[float] = [0.34, 0.72, 1.0]
+	var previous_ring: Array[Vector3] = []
+	var previous_alpha: float = 1.0
+	for ring_index in range(rings.size()):
+		var ring_radius: float = rings[ring_index]
+		var ring_vertices: Array[Vector3] = []
+		for point_index in range(segments):
+			var angle: float = TAU * float(point_index) / float(segments)
+			var wave: float = 1.0 + 0.10 * sin(angle * 3.0 + center_x * 0.31) + 0.055 * sin(angle * 7.0 + center_x * 0.17)
+			var along: float = cos(angle) * radius_x * ring_radius * wave
+			var across: float = sin(angle) * radius_z * ring_radius * wave
+			var world_x: float = center_x + tangent.x * along
+			var world_y: float = center_y + tangent.y * along + height
+			ring_vertices.append(Vector3(world_x, world_y, center_z + across))
+		var ring_alpha: float = 0.0 if ring_index == rings.size() - 1 else 1.0
+		if ring_index == 0:
+			for point_index in range(segments):
+				var next_index: int = (point_index + 1) % segments
+				_add_colored_surface_triangle(surface, center, ring_vertices[point_index], ring_vertices[next_index], 1.0, ring_alpha)
+		else:
+			for point_index in range(segments):
+				var next_index: int = (point_index + 1) % segments
+				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[point_index], ring_vertices[next_index], previous_alpha, ring_alpha)
+				_add_colored_surface_triangle(surface, previous_ring[point_index], ring_vertices[next_index], previous_ring[next_index], previous_alpha, ring_alpha)
+		previous_ring = ring_vertices
+		previous_alpha = ring_alpha
+	return surface.commit()
+
+
+func _add_colored_surface_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, alpha_a: float, alpha_b: float) -> void:
+	var center_alpha: float = (alpha_a + alpha_b) * 0.5
+	var surface_normal := Vector3(-sin(atan2(0.0, 1.0)), 1.0, 0.0)
+	for vertex_data in [[a, alpha_a], [b, alpha_b], [c, center_alpha]]:
+		var vertex: Vector3 = vertex_data[0]
+		var alpha: float = float(vertex_data[1])
+		surface.set_color(Color(1.0, 1.0, 1.0, alpha))
+		surface.set_uv(Vector2(vertex.x, vertex.z))
+		surface.set_normal(surface_normal)
+		surface.add_vertex(vertex)
+
+
+func _update_visual_effects(delta: float) -> void:
+	if not is_instance_valid(vehicle) or not run_active:
+		return
+	var speed: float = absf(vehicle.linear_velocity.x)
+	if is_instance_valid(dust_particles):
+		dust_particles.amount_ratio = clampf((speed - 2.0) / 15.0, 0.0, 0.82)
+		dust_particles.emitting = vehicle.grounded_wheels > 0 and speed > 2.0
+	tire_mark_timer -= delta
+	if tire_mark_timer > 0.0 or speed < 3.0:
+		return
+	tire_mark_timer = 0.11
+	var forward: Vector3 = vehicle.global_basis.x.normalized()
+	var mark_angle: float = atan2(forward.y, forward.x)
+	for wheel_index in range(vehicle.wheel_contact_points.size()):
+		if vehicle.wheel_normal_load[wheel_index] < 3.0:
+			continue
+		var contact: Vector3 = vehicle.wheel_contact_points[wheel_index]
+		var mark := MeshInstance3D.new()
+		var mark_mesh := BoxMesh.new()
+		mark_mesh.size = Vector3(0.72, 0.012, 0.13)
+		mark.mesh = mark_mesh
+		mark.material_override = tire_mark_material
+		mark.position = contact + vehicle.wheel_contact_normals[wheel_index] * 0.025
+		mark.rotation.z = mark_angle
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		terrain_root.add_child(mark)
+		tire_mark_nodes.append(mark)
+	while tire_mark_nodes.size() > 180:
+		var oldest: MeshInstance3D = tire_mark_nodes.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
 
 func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 	# Mix rounded stones with angular chunks and low, faceted boulders.
@@ -1190,7 +1280,37 @@ func _create_vehicle() -> void:
 	vehicle.position = Vector3(0.0, 1.0, 0.0)
 	vehicle.died.connect(_on_vehicle_died)
 	add_child(vehicle)
+	_setup_dust_particles()
 	_apply_upgrades()
+
+
+func _setup_dust_particles() -> void:
+	dust_particles = CPUParticles3D.new()
+	dust_particles.name = "RearWheelDust"
+	dust_particles.amount = 48
+	dust_particles.lifetime = 0.62
+	dust_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	dust_particles.emission_sphere_radius = 0.28
+	dust_particles.direction = Vector3(-1.0, 0.42, 0.0)
+	dust_particles.spread = 34.0
+	dust_particles.initial_velocity_min = 1.0
+	dust_particles.initial_velocity_max = 3.2
+	dust_particles.gravity = Vector3(0.0, -2.2, 0.0)
+	dust_particles.damping_min = 0.8
+	dust_particles.damping_max = 1.8
+	dust_particles.scale_amount_min = 0.45
+	dust_particles.scale_amount_max = 1.25
+	dust_particles.color = Color(0.43, 0.29, 0.17, 0.52)
+	var dust_mesh := SphereMesh.new()
+	dust_mesh.radius = 0.075
+	dust_mesh.height = 0.15
+	dust_mesh.radial_segments = 6
+	dust_mesh.rings = 4
+	dust_particles.mesh = dust_mesh
+	dust_particles.position = Vector3(-1.45, -0.38, 0.0)
+	dust_particles.local_coords = false
+	dust_particles.emitting = false
+	vehicle.add_child(dust_particles)
 
 
 func _apply_upgrades() -> void:
@@ -1282,6 +1402,7 @@ func _reach_checkpoint() -> void:
 	checkpoint_next += CHECKPOINT_DISTANCE
 	_save_game()
 	status_label.text = "CHECKPOINT! +%d COINS" % (checkpoint_bonus - 10)
+	_animate_status_feedback(Color(1.0, 0.82, 0.22))
 
 
 func _collect_nearby_pickups() -> void:
@@ -1302,7 +1423,21 @@ func _on_pickup_collected(kind: String) -> void:
 	elif kind == "fuel":
 		fuel = minf(fuel_capacity, fuel + 35.0)
 		status_label.text = "FUEL +35%"
+		_animate_status_feedback(Color(0.36, 1.0, 0.42))
 	_save_game()
+	if kind == "coin":
+		_animate_status_feedback(Color(1.0, 0.78, 0.18))
+
+
+func _animate_status_feedback(feedback_color: Color) -> void:
+	if not is_instance_valid(status_label):
+		return
+	status_label.modulate = feedback_color
+	status_label.scale = Vector2.ONE * 1.12
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(status_label, "modulate", Color.WHITE, 0.42)
+	tween.tween_property(status_label, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _on_vehicle_died(reason: String) -> void:
@@ -1345,6 +1480,8 @@ func _start_run() -> void:
 	for child in pickup_root.get_children():
 		child.queue_free()
 	surface_hazards.clear()
+	tire_mark_nodes.clear()
+	tire_mark_timer = 0.0
 	soft_bridge_planks.clear()
 	soft_bridge_rope_segments.clear()
 	if is_instance_valid(vehicle):
