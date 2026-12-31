@@ -123,10 +123,11 @@ func _ready() -> void:
 	rock_normal_texture = RockNormal
 	rock_roughness_texture = RockRoughness
 	print("[PBR] Ground shader textures loaded | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size())
-	terrain_side_material = StandardMaterial3D.new()
-	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
-	terrain_side_material.roughness = 0.98
-	terrain_side_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# The top surface and exposed slab sides share one stylized soil shader,
+	# keeping the whole terrain in a single cohesive art direction.
+	terrain_side_material = ShaderMaterial.new()
+	terrain_side_material.shader = GroundShader
+	terrain_side_material.set_shader_parameter("side_surface", true)
 	for grass_color: Color in [Color(0.23, 0.32, 0.16), Color(0.26, 0.33, 0.17), Color(0.21, 0.29, 0.15)]:
 		var grass_material := StandardMaterial3D.new()
 		grass_material.albedo_color = grass_color
@@ -739,15 +740,8 @@ func _build_pbr_material(albedo: Texture2D, normal: Texture2D, roughness_map: Te
 func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = GroundShader
-	material.set_shader_parameter("dirt_albedo", dirt_ground_texture)
-	material.set_shader_parameter("grass_albedo", grass_ground_texture)
-	material.set_shader_parameter("dirt_normal", dirt_normal_texture)
-	material.set_shader_parameter("grass_normal", grass_normal_texture)
-	material.set_shader_parameter("dirt_roughness", dirt_roughness_texture)
-	material.set_shader_parameter("grass_roughness", grass_roughness_texture)
 	material.set_shader_parameter("trail_width", trail_width)
-	material.set_shader_parameter("texture_scale", 0.35)
-	material.set_shader_parameter("normal_strength", 0.35)
+	material.set_shader_parameter("side_surface", false)
 	return material
 
 
