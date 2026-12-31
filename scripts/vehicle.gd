@@ -53,7 +53,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var throttle: float = Input.get_action_strength("accelerate") if controls_enabled else 0.0
 	var brake: float = Input.get_action_strength("brake") if controls_enabled else 0.0
-		grounded_wheels = _apply_suspension(delta)
+	grounded_wheels = _apply_suspension(delta)
 	var grounded: bool = grounded_wheels > 0
 	was_grounded = grounded
 	# Rear-wheel drive: each driven wheel gets its own spring load and grip limit.
