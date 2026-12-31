@@ -24,6 +24,8 @@ const AIR_PITCH_DAMPING: float = 1.15
 
 var wheel_nodes: Array[Node3D] = []
 var wheel_anchors: Array[Vector3] = []
+var suspension_visual_roots: Array[Node3D] = []
+var axle_visual_roots: Array[Node3D] = []
 var camera_rig: Node3D
 var camera_target := Vector3.ZERO
 var body_visual: MeshInstance3D
@@ -159,6 +161,7 @@ func _physics_process(delta: float) -> void:
 
 	for i in range(wheel_nodes.size()):
 		wheel_nodes[i].rotation.z = wheel_spin[i]
+	_update_suspension_visuals()
 
 	if upright_amount < -0.55:
 		inverted_time += delta
@@ -427,6 +430,38 @@ func _build_vehicle() -> void:
 					_add_sphere_visual("WheelLug", Vector3(cos(lug_angle) * 0.17, sin(lug_angle) * 0.17, side * 0.225), 0.022, hub_material, wheel_pivot)
 			wheel_nodes.append(wheel_pivot)
 
+	# Visible suspension assemblies: dark dampers with exposed steel coil springs.
+	# They are purely decorative and follow the existing raycast wheel travel.
+	var shock_material := StandardMaterial3D.new()
+	shock_material.albedo_color = Color(0.12, 0.14, 0.13)
+	shock_material.metallic = 0.42
+	shock_material.roughness = 0.58
+	var spring_material := StandardMaterial3D.new()
+	spring_material.albedo_color = Color(0.62, 0.64, 0.57)
+	spring_material.metallic = 0.72
+	spring_material.roughness = 0.38
+	for i in range(4):
+		var suspension_root := Node3D.new()
+		suspension_root.name = "VisibleCoilover"
+		add_child(suspension_root)
+		_add_cylinder_visual("ShockAbsorber", Vector3.ZERO, 0.075, 0.72, shock_material, suspension_root)
+		_add_cylinder_visual("ShockRod", Vector3(0.0, 0.0, 0.0), 0.035, 0.84, metal, suspension_root)
+		for coil_index in range(7):
+			var coil_y := -0.27 + float(coil_index) * 0.09
+			_add_torus_visual("CoilSpring", Vector3(0.0, coil_y, 0.0), 0.085, 0.125, spring_material, suspension_root)
+		suspension_visual_roots.append(suspension_root)
+
+	# Solid axle tubes visually connect the left and right wheel hubs on each axle.
+	for axle_index in range(2):
+		var axle_root := Node3D.new()
+		axle_root.name = "VisibleAxle"
+		add_child(axle_root)
+		_add_cylinder_visual("AxleTube", Vector3.ZERO, 0.095, 1.0, shock_material, axle_root)
+		_add_cylinder_visual("DifferentialHousing", Vector3.ZERO, 0.16, 0.28, shock_material, axle_root)
+		axle_visual_roots.append(axle_root)
+
+	_update_suspension_visuals()
+
 	camera_rig = Node3D.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
@@ -436,6 +471,34 @@ func _build_vehicle() -> void:
 	camera.fov = 58.0
 	camera.current = true
 	camera_rig.add_child(camera)
+
+
+func _update_suspension_visuals() -> void:
+	for i in range(mini(4, suspension_visual_roots.size())):
+		var root := suspension_visual_roots[i]
+		if not is_instance_valid(root) or i >= wheel_nodes.size():
+			continue
+		var upper := wheel_anchors[i] + Vector3(0.0, -0.02, 0.0)
+		var lower: Vector3 = wheel_nodes[i].position + Vector3(0.0, 0.12, 0.0)
+		var span := lower - upper
+		var length := maxf(span.length(), 0.22)
+		root.position = (upper + lower) * 0.5
+		root.basis = Basis(Quaternion(Vector3.UP, span.normalized()))
+		root.scale = Vector3(1.0, length / 0.84, 1.0)
+	for axle_index in range(mini(2, axle_visual_roots.size())):
+		var left_index := axle_index * 2
+		var right_index := left_index + 1
+		if right_index >= wheel_nodes.size():
+			continue
+		var root := axle_visual_roots[axle_index]
+		if not is_instance_valid(root):
+			continue
+		var left_pos: Vector3 = wheel_nodes[left_index].position
+		var right_pos: Vector3 = wheel_nodes[right_index].position
+		var span := right_pos - left_pos
+		root.position = (left_pos + right_pos) * 0.5
+		root.basis = Basis(Quaternion(Vector3.UP, span.normalized()))
+		root.scale = Vector3(1.0, maxf(span.length(), 0.1), 1.0)
 
 
 func _update_driver_visual(delta: float) -> void:
