@@ -215,8 +215,11 @@ func _update_soft_bridges(delta: float) -> void:
 	for plank_data in active_planks:
 		previous_displacements.append(float(plank_data["displacement"]))
 
+	var vehicle_speed: float = absf(vehicle.linear_velocity.x) if is_instance_valid(vehicle) and not vehicle.is_queued_for_deletion() else 0.0
+	var instant_blend: float = clampf((vehicle_speed - 6.0) / 22.0, 0.0, 0.65)
 	var next_displacements: Array[float] = []
 	var next_velocities: Array[float] = []
+	var pre_limit_displacements: Array[float] = []
 	for i in range(active_planks.size()):
 		var plank_data: Dictionary = active_planks[i]
 		var displacement: float = previous_displacements[i]
@@ -233,13 +236,23 @@ func _update_soft_bridges(delta: float) -> void:
 		var spring_acceleration: float = (smoothed_targets[i] - displacement) * 45.0 - spring_velocity * 12.5 + (neighbor_displacement - displacement) * 4.0
 		spring_velocity += spring_acceleration * delta
 		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.68)
+		# At higher speeds, let part of the load target affect the deck in the
+		# same tick. The spring remains responsible for low-speed motion/recovery.
+		displacement = lerpf(displacement, smoothed_targets[i], instant_blend)
+		spring_velocity *= 1.0 - instant_blend * 0.75
 		next_displacements.append(displacement)
 		next_velocities.append(spring_velocity)
+		pre_limit_displacements.append(displacement)
 
 	# Pass 4: constrain adjacent height differences. Pair corrections are
 	# symmetric in the bridge interior; the two end boards stay anchored to
 	# preserve the already-correct joins with fixed terrain.
-	var max_neighbor_step: float = 0.04
+	var bridge_spacing: float = 1.0
+	if active_planks.size() > 1:
+		var first_plank_x: float = float(active_planks[0]["x"])
+		var second_plank_x: float = float(active_planks[1]["x"])
+		bridge_spacing = absf(second_plank_x - first_plank_x)
+	var max_neighbor_step: float = clampf(bridge_spacing * 0.055, 0.045, 0.065)
 	for pass_index in range(4):
 		for i in range(next_displacements.size() - 1):
 			var left_displacement: float = next_displacements[i]
@@ -275,8 +288,20 @@ func _update_soft_bridges(delta: float) -> void:
 				next_displacements[i] += correction * signf(difference)
 				next_displacements[i + 1] -= correction * signf(difference)
 
+	# Reconcile spring velocity with the position correction introduced by
+	# the limiter. This reduces motion that would immediately fight the clamp.
+	for i in range(next_velocities.size()):
+		var correction: float = next_displacements[i] - pre_limit_displacements[i]
+		if absf(correction) <= 0.00001:
+			continue
+		var correction_speed: float = correction / maxf(delta, 0.0001)
+		var alignment: float = clampf(absf(correction) / maxf(max_neighbor_step, 0.001), 0.0, 1.0) * 0.35
+		var aligned_velocity: float = lerpf(next_velocities[i], correction_speed, alignment)
+		if correction * aligned_velocity < 0.0:
+			aligned_velocity *= 0.35
+		next_velocities[i] = aligned_velocity
+
 	# Apply the exact same final height profile to each collider and its mesh.
-	for i in range(active_planks.size()):
 		var plank_data: Dictionary = active_planks[i]
 		var plank: AnimatableBody3D = plank_data["body"] as AnimatableBody3D
 		var displacement: float = clampf(next_displacements[i], 0.0, 0.68)
