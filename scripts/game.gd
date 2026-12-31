@@ -979,8 +979,10 @@ func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: St
 	patch_mesh.size = Vector3(SEGMENT_LENGTH - 1.0, 0.035, 5.8)
 	var patch := MeshInstance3D.new()
 	patch.mesh = patch_mesh
-	var patch_material: Material = water_material if kind == "water" else mud_material
-	patch.material_override = patch_material
+	if kind == "water":
+		patch.material_override = water_material
+	else:
+		patch.material_override = mud_material
 	patch.position = Vector3(midpoint_x, midpoint_y, 0.0)
 	patch.rotation.z = slope
 	terrain_root.add_child(patch)
