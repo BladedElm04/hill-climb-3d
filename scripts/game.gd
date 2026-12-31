@@ -4,6 +4,18 @@ const VehicleScript = preload("res://scripts/vehicle.gd")
 const PickupScript = preload("res://scripts/pickup.gd")
 const GroundShader = preload("res://shaders/ground.gdshader")
 const WaterShader = preload("res://shaders/water.gdshader")
+const DirtAlbedo = preload("res://assets/textures/pbr_ground/dirt_albedo.png")
+const GrassAlbedo = preload("res://assets/textures/pbr_ground/grass_albedo.png")
+const DirtNormal = preload("res://assets/textures/pbr_ground/dirt_normal.png")
+const GrassNormal = preload("res://assets/textures/pbr_ground/grass_normal.png")
+const DirtRoughness = preload("res://assets/textures/pbr_ground/dirt_roughness.png")
+const GrassRoughness = preload("res://assets/textures/pbr_ground/grass_roughness.png")
+const MudAlbedo = preload("res://assets/textures/pbr_ground/mud_albedo.png")
+const MudNormal = preload("res://assets/textures/pbr_ground/mud_normal.png")
+const MudRoughness = preload("res://assets/textures/pbr_ground/mud_roughness.png")
+const RockAlbedo = preload("res://assets/textures/pbr_ground/rock_albedo.png")
+const RockNormal = preload("res://assets/textures/pbr_ground/rock_normal.png")
+const RockRoughness = preload("res://assets/textures/pbr_ground/rock_roughness.png")
 const SEGMENT_LENGTH := 10.0
 const GENERATE_AHEAD := 115.0
 const KEEP_BEHIND := 500.0
@@ -100,20 +112,21 @@ func _ready() -> void:
 	segment_material.uv1_triplanar = true
 	segment_material.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	segment_material.roughness = 1.0
-	dirt_ground_texture = load("res://assets/textures/pbr_ground/dirt_albedo.png") as Texture2D
-	grass_ground_texture = load("res://assets/textures/pbr_ground/grass_albedo.png") as Texture2D
-	dirt_normal_texture = load("res://assets/textures/pbr_ground/dirt_normal.png") as Texture2D
-	grass_normal_texture = load("res://assets/textures/pbr_ground/grass_normal.png") as Texture2D
-	dirt_roughness_texture = load("res://assets/textures/pbr_ground/dirt_roughness.png") as Texture2D
-	grass_roughness_texture = load("res://assets/textures/pbr_ground/grass_roughness.png") as Texture2D
-	mud_albedo_texture = load("res://assets/textures/pbr_ground/mud_albedo.png") as Texture2D
-	mud_normal_texture = load("res://assets/textures/pbr_ground/mud_normal.png") as Texture2D
-	mud_roughness_texture = load("res://assets/textures/pbr_ground/mud_roughness.png") as Texture2D
-	rock_albedo_texture = load("res://assets/textures/pbr_ground/rock_albedo.png") as Texture2D
-	rock_normal_texture = load("res://assets/textures/pbr_ground/rock_normal.png") as Texture2D
-	rock_roughness_texture = load("res://assets/textures/pbr_ground/rock_roughness.png") as Texture2D
+	dirt_ground_texture = DirtAlbedo
+	grass_ground_texture = GrassAlbedo
+	dirt_normal_texture = DirtNormal
+	grass_normal_texture = GrassNormal
+	dirt_roughness_texture = DirtRoughness
+	grass_roughness_texture = GrassRoughness
+	mud_albedo_texture = MudAlbedo
+	mud_normal_texture = MudNormal
+	mud_roughness_texture = MudRoughness
+	rock_albedo_texture = RockAlbedo
+	rock_normal_texture = RockNormal
+	rock_roughness_texture = RockRoughness
 	dirt_ground_material = _build_pbr_material(dirt_ground_texture, dirt_normal_texture, dirt_roughness_texture, 0.68, Vector3(0.28, 0.28, 0.28))
 	grass_ground_material = _build_pbr_material(grass_ground_texture, grass_normal_texture, grass_roughness_texture, 0.58, Vector3(0.28, 0.28, 0.28))
+	print("[PBR] Loaded dirt albedo: ", dirt_ground_texture.get_size(), " | grass albedo: ", grass_ground_texture.get_size())
 	terrain_side_material = StandardMaterial3D.new()
 	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
 	terrain_side_material.roughness = 0.98
@@ -545,7 +558,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		trail_width_change_countdown = rng.randi_range(3, 7)
 	trail_width_current = lerpf(trail_width_current, trail_width_target, 0.34)
 	trail_width_change_countdown -= 1
-	visual.material_override = terrain_side_material
+	visual.material_override = dirt_ground_material
 	segment.add_child(visual)
 	_create_track_surface(segment, surface_length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
 
