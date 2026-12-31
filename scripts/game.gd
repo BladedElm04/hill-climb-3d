@@ -97,6 +97,14 @@ var tire_mark_timer: float = 0.0
 var tire_mark_nodes: Array[MeshInstance3D] = []
 var tire_mark_material: StandardMaterial3D
 var dust_particles: Array[CPUParticles3D] = []
+var world_environment: Environment
+var sky_visual: ProceduralSkyMaterial
+var sun_light: DirectionalLight3D
+var rain_particles: CPUParticles3D
+var environment_clock: float = 0.0
+var weather_clock: float = 0.0
+var weather_target: float = 0.0
+var rain_strength: float = 0.0
 
 
 func _ready() -> void:
@@ -173,6 +181,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_environment_cycle(delta)
 	if not run_active or not is_instance_valid(vehicle):
 		return
 	run_distance = maxf(0.0, vehicle.global_position.x)
@@ -440,6 +449,8 @@ func _setup_environment() -> void:
 	environment.adjustment_contrast = 1.05
 	environment.adjustment_saturation = 0.92
 	world.environment = environment
+	world_environment = environment
+	sky_visual = sky_material
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
@@ -448,7 +459,57 @@ func _setup_environment() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_normal_bias = 0.12
 	sun.shadow_blur = 0.8
+	sun_light = sun
 	add_child(sun)
+	rain_particles = CPUParticles3D.new()
+	rain_particles.name = "RainWeather"
+	rain_particles.amount = 320
+	rain_particles.lifetime = 0.85
+	rain_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain_particles.emission_box_extents = Vector3(17.0, 0.1, 7.0)
+	rain_particles.direction = Vector3(0.0, -1.0, 0.0)
+	rain_particles.spread = 4.0
+	rain_particles.initial_velocity_min = 19.0
+	rain_particles.initial_velocity_max = 25.0
+	rain_particles.gravity = Vector3(0.0, -3.0, 0.0)
+	rain_particles.scale_amount_min = 0.025
+	rain_particles.scale_amount_max = 0.045
+	rain_particles.color = Color(0.66, 0.79, 0.91, 0.48)
+	rain_particles.emitting = false
+	add_child(rain_particles)
+
+
+func _update_environment_cycle(delta: float) -> void:
+	environment_clock = fposmod(environment_clock + delta, 210.0)
+	weather_clock += delta
+	if weather_clock >= 72.0:
+		weather_clock = 0.0
+		var weather_roll: float = rng.randf()
+		weather_target = 1.0 if weather_roll < 0.34 else (0.42 if weather_roll < 0.66 else 0.0)
+	rain_strength = lerpf(rain_strength, weather_target, minf(delta * 0.12, 1.0))
+	var day_phase: float = environment_clock / 210.0
+	var sun_height: float = sin(day_phase * TAU - PI * 0.5)
+	var daylight: float = clampf((sun_height + 0.16) / 0.72, 0.06, 1.0)
+	var sunset_amount: float = 1.0 - clampf(absf(sun_height) * 3.0, 0.0, 1.0)
+	if is_instance_valid(sun_light):
+		sun_light.light_energy = lerpf(0.12, 1.45, daylight) * (1.0 - rain_strength * 0.28)
+		sun_light.light_color = Color(1.0, 0.61, 0.39).lerp(Color(1.0, 0.94, 0.82), 1.0 - sunset_amount * 0.82)
+		sun_light.rotation_degrees = Vector3(-lerpf(-8.0, 72.0, day_phase), -32.0, 0.0)
+	if is_instance_valid(world_environment):
+		world_environment.ambient_light_energy = lerpf(0.22, 0.82, daylight) * (1.0 - rain_strength * 0.22)
+		world_environment.fog_light_color = Color(0.34, 0.40, 0.47).lerp(Color(0.69, 0.77, 0.81), daylight)
+		world_environment.fog_density = 0.0020 + rain_strength * 0.0014
+	if is_instance_valid(sky_visual):
+		sky_visual.sky_top_color = Color(0.025, 0.045, 0.10).lerp(Color(0.22, 0.42, 0.64), daylight)
+		sky_visual.sky_horizon_color = Color(0.08, 0.10, 0.17).lerp(Color(0.66, 0.76, 0.82), daylight)
+		if rain_strength > 0.05:
+			sky_visual.sky_top_color = sky_visual.sky_top_color.lerp(Color(0.20, 0.25, 0.31), rain_strength * 0.72)
+			sky_visual.sky_horizon_color = sky_visual.sky_horizon_color.lerp(Color(0.42, 0.48, 0.53), rain_strength * 0.72)
+	if is_instance_valid(rain_particles):
+		rain_particles.emitting = rain_strength > 0.12
+		if is_instance_valid(vehicle):
+			rain_particles.global_position = vehicle.global_position + Vector3(0.0, 7.5, 0.0)
+		rain_particles.amount = 40 + int(rain_strength * 280.0)
 
 
 func _generate_until(target_x: float) -> void:
@@ -514,10 +575,11 @@ func _generate_until(target_x: float) -> void:
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
-			if rng.randf() < 0.035 + difficulty * 0.035:
-				# Water is reserved for nearly level ground; steeper sections may
-				# receive mud, but never a pool sitting on a hill face.
-				if segment_grade <= 0.08 and rng.randf() < 0.42:
+			var hazard_chance: float = (0.035 + difficulty * 0.035) * (1.0 + rain_strength * 1.65)
+			if rng.randf() < hazard_chance:
+				# Water remains on nearly level ground; rain increases both
+				# muddy patches and shallow clear-water crossings.
+				if segment_grade <= 0.08 and rng.randf() < 0.42 + rain_strength * 0.22:
 					hazard_kind = "water"
 				else:
 					hazard_kind = "mud"
