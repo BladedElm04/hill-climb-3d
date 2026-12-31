@@ -29,6 +29,8 @@ var axle_visual_roots: Array[Node3D] = []
 var camera_rig: Node3D
 var camera_target := Vector3.ZERO
 var body_visual: MeshInstance3D
+var paint_material: StandardMaterial3D
+var surface_dirt: float = 0.0
 var engine_level := 0
 var suspension_level := 0
 var tire_level := 0
@@ -267,8 +269,9 @@ func _has_ground_contact() -> bool:
 func _build_vehicle() -> void:
 	# Classic open-top utility jeep. All parts below are visual only;
 	# the original chassis collider, suspension anchors and wheel physics stay intact.
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.31, 0.39, 0.22)
+	paint_material = StandardMaterial3D.new()
+	paint_material.albedo_color = Color(0.31, 0.39, 0.22)
+	var paint := paint_material
 	paint.metallic = 0.05
 	paint.roughness = 0.82
 	var dark_paint := StandardMaterial3D.new()
@@ -510,6 +513,14 @@ func _update_suspension_visuals() -> void:
 		axle_root.basis = Basis(Quaternion(Vector3.FORWARD, axle_vector.normalized()))
 		axle_root.scale = Vector3(1.0, 1.0, axle_length)
 
+
+
+func set_surface_dirt(amount: float) -> void:
+	surface_dirt = clampf(amount, 0.0, 1.0)
+	if not is_instance_valid(paint_material):
+		return
+	paint_material.albedo_color = Color(0.31, 0.39, 0.22).lerp(Color(0.19, 0.145, 0.085), surface_dirt * 0.72)
+	paint_material.roughness = lerpf(0.82, 0.96, surface_dirt)
 
 
 func _update_driver_visual(delta: float) -> void:
