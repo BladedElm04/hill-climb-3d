@@ -485,7 +485,7 @@ func _setup_environment() -> void:
 	rain_streak_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	rain_streak_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rain_streak_mesh.material = rain_streak_material
-	rain_particles.draw_pass_1 = rain_streak_mesh
+	rain_particles.mesh = rain_streak_mesh
 	rain_particles.emitting = false
 	add_child(rain_particles)
 
