@@ -22,6 +22,16 @@ void fragment() {
 	vec3 worn_soil = mix(grass_color, dirt_color * 0.86, 0.62);
 	ALBEDO = mix(grass_color, dirt_color, road_mask);
 	ALBEDO = mix(ALBEDO, worn_soil, shoulder_wear * 0.22);
+
+	float broad_rut = exp(-pow((UV.y - 0.68) / 0.26, 2.0));
+	broad_rut += exp(-pow((UV.y + 0.68) / 0.26, 2.0));
+	broad_rut *= road_mask;
+	ALBEDO *= mix(vec3(1.0), vec3(0.83, 0.80, 0.73), broad_rut * 0.44);
+
+	float soil_fleck = sin(detail_uv.x * 91.0 + sin(detail_uv.y * 57.0) * 2.4);
+	soil_fleck += sin(detail_uv.y * 73.0 - detail_uv.x * 29.0) * 0.45;
+	soil_fleck = smoothstep(0.48, 1.22, soil_fleck);
+	ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.72, 0.68, 0.60), soil_fleck * road_mask * 0.10);
 	ROUGHNESS = 0.96;
 
 	vec3 detail_normal = texture(ground_normal, detail_uv).rgb * 2.0 - 1.0;
@@ -33,4 +43,5 @@ void fragment() {
 	vec3 combined_normal = normalize(vec3(detail_normal.xy + rut_normal.xy * road_mask, detail_normal.z * rut_normal.z));
 	NORMAL_MAP = combined_normal * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = normal_strength;
+	ROUGHNESS = mix(ROUGHNESS, 0.88, broad_rut * 0.28);
 }
