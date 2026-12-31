@@ -157,12 +157,28 @@ func _update_vehicle_surface() -> void:
 func _update_soft_bridges(delta: float) -> void:
 	if soft_bridge_planks.is_empty():
 		return
-	# Calculate the raw load response for the whole deck first. A second pass
-	# shares part of each board's target with its neighbors, preventing sharp
-	# height changes between independently loaded planks.
+
+	# Keep a compact list of valid boards so every calculation pass uses the
+	# same indices, even if a board was removed while terrain is being cleaned.
+	var active_planks: Array[Dictionary] = []
+	for plank_data in soft_bridge_planks:
+		var plank_ref: Variant = plank_data.get("body")
+		if not is_instance_valid(plank_ref) or plank_ref.is_queued_for_deletion():
+			continue
+		var plank: AnimatableBody3D = plank_ref as AnimatableBody3D
+		if plank == null:
+			continue
+		active_planks.append(plank_data)
+	soft_bridge_planks = active_planks
+	if active_planks.is_empty():
+		return
+
+	# Pass 1: calculate the load target for every board. Both wheel and board
+	# positions are read in world space to avoid relying on parent transforms.
 	var raw_targets: Array[float] = []
-	for i in range(soft_bridge_planks.size()):
-		var plank_data: Dictionary = soft_bridge_planks[i]
+	for plank_data in active_planks:
+		var plank_ref: AnimatableBody3D = plank_data["body"] as AnimatableBody3D
+		var plank_world_x: float = plank_ref.global_position.x
 		var target_displacement: float = 0.0
 		if is_instance_valid(vehicle) and not vehicle.is_queued_for_deletion():
 			for wheel_index in range(vehicle.wheel_contact_points.size()):
@@ -170,28 +186,16 @@ func _update_soft_bridges(delta: float) -> void:
 				if wheel_load <= 0.5:
 					continue
 				var wheel_x: float = vehicle.wheel_contact_points[wheel_index].x
-				var distance_from_wheel: float = absf(wheel_x - float(plank_data["x"]))
+				var distance_from_wheel: float = absf(wheel_x - plank_world_x)
 				var wheel_load_factor: float = clampf(wheel_load / 5.0, 0.0, 1.0)
-				var wheel_influence: float = 0.62 * wheel_load_factor * exp(-pow(distance_from_wheel / 2.5, 2.0))
+				var wheel_influence: float = 0.62 * wheel_load_factor * exp(-pow(distance_from_wheel / 3.5, 2.0))
 				target_displacement += wheel_influence
 		raw_targets.append(clampf(target_displacement, 0.0, 0.68))
 
-	var previous_displacements: Array[float] = []
-	for plank_data in soft_bridge_planks:
-		previous_displacements.append(float(plank_data["displacement"]))
-
-	var retained_planks: Array[Dictionary] = []
-	for i in range(soft_bridge_planks.size()):
-		var plank_data: Dictionary = soft_bridge_planks[i]
-		var plank_ref: Variant = plank_data.get("body")
-		if not is_instance_valid(plank_ref) or plank_ref.is_queued_for_deletion():
-			continue
-		var plank: AnimatableBody3D = plank_ref as AnimatableBody3D
-		if plank == null:
-			continue
-		var base_y: float = float(plank_data["base_y"])
-		var displacement: float = float(plank_data["displacement"])
-		var spring_velocity: float = float(plank_data["velocity"])
+	# Pass 2: smooth the spatial target while retaining the existing supported
+	# ends that made the transition back to fixed terrain visually continuous.
+	var smoothed_targets: Array[float] = []
+	for i in range(active_planks.size()):
 		var neighbor_total: float = raw_targets[i] * 0.6
 		var neighbor_weight: float = 0.6
 		if i > 0:
@@ -201,30 +205,84 @@ func _update_soft_bridges(delta: float) -> void:
 			neighbor_total += raw_targets[i + 1] * 0.2
 			neighbor_weight += 0.2
 		var target_displacement: float = neighbor_total / neighbor_weight
-		# Keep the deck supported at its ends so the join to fixed terrain does
-		# not form a sudden drop when the center of the bridge flexes.
 		var edge_distance: int = mini(i, raw_targets.size() - 1 - i)
 		var edge_support: float = lerpf(0.15, 1.0, smoothstep(0.0, 4.0, float(edge_distance)))
-		target_displacement *= edge_support
-		var neighbor_displacement: float = displacement
-		var displacement_weight: float = 1.0
+		smoothed_targets.append(target_displacement * edge_support)
+
+	# Pass 3: integrate all springs from the same previous-frame snapshot.
+	# This keeps neighbor coupling symmetric instead of depending on loop order.
+	var previous_displacements: Array[float] = []
+	for plank_data in active_planks:
+		previous_displacements.append(float(plank_data["displacement"]))
+
+	var next_displacements: Array[float] = []
+	var next_velocities: Array[float] = []
+	for i in range(active_planks.size()):
+		var plank_data: Dictionary = active_planks[i]
+		var displacement: float = previous_displacements[i]
+		var spring_velocity: float = float(plank_data["velocity"])
+		var neighbor_total: float = displacement
+		var neighbor_weight: float = 1.0
 		if i > 0:
-			neighbor_displacement += previous_displacements[i - 1]
-			displacement_weight += 1.0
-		if i < soft_bridge_planks.size() - 1:
-			neighbor_displacement += previous_displacements[i + 1]
-			displacement_weight += 1.0
-		neighbor_displacement /= displacement_weight
-		# The neighbor-coupling term behaves like flexible links between boards:
-		# it removes visible steps without making the whole bridge one rigid slab.
-		var spring_acceleration: float = (target_displacement - displacement) * 26.0 - spring_velocity * 7.5 + (neighbor_displacement - displacement) * 4.0
+			neighbor_total += previous_displacements[i - 1]
+			neighbor_weight += 1.0
+		if i < active_planks.size() - 1:
+			neighbor_total += previous_displacements[i + 1]
+			neighbor_weight += 1.0
+		var neighbor_displacement: float = neighbor_total / neighbor_weight
+		var spring_acceleration: float = (smoothed_targets[i] - displacement) * 45.0 - spring_velocity * 12.5 + (neighbor_displacement - displacement) * 4.0
 		spring_velocity += spring_acceleration * delta
 		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.68)
-		plank.position.y = base_y - displacement
+		next_displacements.append(displacement)
+		next_velocities.append(spring_velocity)
+
+	# Pass 4: constrain adjacent height differences. Pair corrections are
+	# symmetric in the bridge interior; the two end boards stay anchored to
+	# preserve the already-correct joins with fixed terrain.
+	var max_neighbor_step: float = 0.04
+	for pass_index in range(4):
+		for i in range(next_displacements.size() - 1):
+			var left_displacement: float = next_displacements[i]
+			var right_displacement: float = next_displacements[i + 1]
+			var difference: float = right_displacement - left_displacement
+			var excess: float = absf(difference) - max_neighbor_step
+			if excess <= 0.0:
+				continue
+			var correction: float = excess * 0.5
+			if i == 0:
+				# Keep the entrance board fixed; move only its inner neighbor.
+				next_displacements[i + 1] = left_displacement + signf(difference) * max_neighbor_step
+			elif i + 1 == next_displacements.size() - 1:
+				# Keep the exit board fixed for the same terrain-join reason.
+				next_displacements[i] = right_displacement - signf(difference) * max_neighbor_step
+			else:
+				next_displacements[i] += correction * signf(difference)
+				next_displacements[i + 1] -= correction * signf(difference)
+		# Sweep back in the opposite direction to avoid a left-to-right bias.
+		for i in range(next_displacements.size() - 2, -1, -1):
+			var left_displacement: float = next_displacements[i]
+			var right_displacement: float = next_displacements[i + 1]
+			var difference: float = right_displacement - left_displacement
+			var excess: float = absf(difference) - max_neighbor_step
+			if excess <= 0.0:
+				continue
+			var correction: float = excess * 0.5
+			if i == 0:
+				next_displacements[i + 1] = left_displacement + signf(difference) * max_neighbor_step
+			elif i + 1 == next_displacements.size() - 1:
+				next_displacements[i] = right_displacement - signf(difference) * max_neighbor_step
+			else:
+				next_displacements[i] += correction * signf(difference)
+				next_displacements[i + 1] -= correction * signf(difference)
+
+	# Apply the exact same final height profile to each collider and its mesh.
+	for i in range(active_planks.size()):
+		var plank_data: Dictionary = active_planks[i]
+		var plank: AnimatableBody3D = plank_data["body"] as AnimatableBody3D
+		var displacement: float = clampf(next_displacements[i], 0.0, 0.68)
+		plank.position.y = float(plank_data["base_y"]) - displacement
 		plank_data["displacement"] = displacement
-		plank_data["velocity"] = spring_velocity
-		retained_planks.append(plank_data)
-	soft_bridge_planks = retained_planks
+		plank_data["velocity"] = next_velocities[i]
 
 	var retained_ropes: Array[Dictionary] = []
 	for rope_data in soft_bridge_rope_segments:
@@ -253,6 +311,7 @@ func _update_soft_bridges(delta: float) -> void:
 		cable.scale.y = rope_length * 0.5
 		retained_ropes.append(rope_data)
 	soft_bridge_rope_segments = retained_ropes
+
 
 func _setup_environment() -> void:
 	var world := WorldEnvironment.new()
