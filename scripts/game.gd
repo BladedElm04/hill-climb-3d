@@ -1079,15 +1079,17 @@ func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float) -> void
 	# Decorative geometry only: no collision, no effect on vehicle handling.
 	# The valley follows the route at a deep offset so even steep sections and
 	# suspended bridges have a real landscape visible beneath them.
-	var valley_y: float = minf(y1, y2) - 24.0
 	var midpoint_x: float = (x1 + x2) * 0.5
-	var midpoint_y: float = valley_y - 0.35
+	var midpoint_track_y: float = (y1 + y2) * 0.5
+	var valley_y: float = midpoint_track_y - 24.0
+	var valley_slope: float = atan2(y2 - y1, x2 - x1)
 	var floor := MeshInstance3D.new()
 	floor.name = "DistantValleyFloor"
 	var floor_mesh := BoxMesh.new()
-	floor_mesh.size = Vector3(x2 - x1 + 0.35, 0.7, 180.0)
+	floor_mesh.size = Vector3(Vector2(x2 - x1, y2 - y1).length() + 0.35, 0.7, 180.0)
 	floor.mesh = floor_mesh
-	floor.position = Vector3(midpoint_x, midpoint_y, 0.0)
+	floor.position = Vector3(midpoint_x, valley_y - 0.35, 0.0)
+	floor.rotation.z = valley_slope
 	var floor_material := StandardMaterial3D.new()
 	floor_material.albedo_color = Color(0.19, 0.25, 0.20)
 	floor_material.roughness = 1.0
@@ -1103,6 +1105,7 @@ func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float) -> void
 	river_mesh.size = Vector3(x2 - x1 + 0.45, 0.055, 7.5 + absf(sin(midpoint_x * 0.018)) * 3.0)
 	river.mesh = river_mesh
 	river.position = Vector3(midpoint_x, valley_y + 0.045, sin(midpoint_x * 0.012) * 5.0)
+	river.rotation.z = valley_slope
 	var river_material := StandardMaterial3D.new()
 	river_material.albedo_color = Color(0.10, 0.30, 0.37, 0.88)
 	river_material.roughness = 0.24
