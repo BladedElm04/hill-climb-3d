@@ -213,6 +213,8 @@ func _generate_until(target_x: float) -> void:
 			terrain_slope = lerpf(terrain_slope, target_slope, 0.72)
 			var max_initial_grade: float = 0.58 if next_x < 180.0 else 0.78 + difficulty * 0.42
 			terrain_slope = clampf(terrain_slope, -max_initial_grade, max_initial_grade)
+			if in_soft_bridge:
+				terrain_slope = 0.0
 		var rise := terrain_slope * SEGMENT_LENGTH
 		var next_y := clampf(terrain_y + rise, -5.0, 42.0 + next_x * 0.045)
 		if in_soft_bridge:
@@ -222,12 +224,12 @@ func _generate_until(target_x: float) -> void:
 			_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
-			if rng.randf() < 0.055:
+			if rng.randf() < 0.035 + difficulty * 0.035:
 				hazard_kind = "water" if rng.randf() < 0.42 else "mud"
 			if not hazard_kind.is_empty():
 				_create_surface_hazard(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y, hazard_kind)
-			elif rng.randf() < 0.13:
-				var rock_radius: float = rng.randf_range(0.34, 0.72)
+			elif rng.randf() < 0.09 + difficulty * 0.07:
+				var rock_radius: float = rng.randf_range(0.34, 0.72 + difficulty * 0.16)
 				_create_rock(next_x + rng.randf_range(2.0, 7.5), lerpf(terrain_y, next_y, 0.5), rock_radius)
 				if rng.randf() < 0.38:
 					_create_rock(next_x + 7.8, next_y, rng.randf_range(0.20, 0.34))
