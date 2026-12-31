@@ -1317,9 +1317,9 @@ func _update_visual_effects(delta: float) -> void:
 	if wet_contact and water_contact:
 		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * 1.35)
 	elif wet_contact:
-		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.72)
+		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 1.10)
 	elif vehicle.grounded_wheels > 0:
-		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.10)
+		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.22)
 	if rain_strength > 0.12:
 		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * rain_strength * 0.025)
 	if vehicle.has_method("set_surface_dirt"):
