@@ -343,8 +343,8 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		soft_bridge_planks.append({"body": plank, "x": plank_x, "base_y": plank_base_y, "displacement": 0.0, "velocity": 0.0})
 	for i in range(bridge_planks.size() - 1):
 		for side in [-1.0, 1.0]:
-			var cable := MeshInstance3D.new()
-			var cable_mesh := CylinderMesh.new()
+			var cable: MeshInstance3D = MeshInstance3D.new()
+			var cable_mesh: CylinderMesh = CylinderMesh.new()
 			cable_mesh.top_radius = 0.055
 			cable_mesh.bottom_radius = 0.055
 			cable_mesh.height = 2.0
@@ -386,7 +386,7 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 	rock.axis_lock_linear_z = true
 	rock.axis_lock_angular_x = true
 	rock.axis_lock_angular_y = true
-	rock.position = Vector3(x, terrain_ground_y + radius * 0.92, 0.0)
+	rock.position = Vector3(x, terrain_ground_y + radius + 0.04, 0.0)
 	rock.rotation.z = rng.randf_range(-0.18, 0.18)
 	var rock_mesh := SphereMesh.new()
 	rock_mesh.radius = radius
