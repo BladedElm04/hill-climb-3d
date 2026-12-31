@@ -477,7 +477,15 @@ func _setup_environment() -> void:
 	rain_particles.gravity = Vector3(0.0, -3.0, 0.0)
 	rain_particles.scale_amount_min = 0.025
 	rain_particles.scale_amount_max = 0.045
-	rain_particles.color = Color(0.66, 0.79, 0.91, 0.48)
+	rain_particles.color = Color(0.76, 0.86, 0.98, 0.88)
+	var rain_streak_mesh := BoxMesh.new()
+	rain_streak_mesh.size = Vector3(0.025, 0.62, 0.025)
+	var rain_streak_material := StandardMaterial3D.new()
+	rain_streak_material.albedo_color = Color(0.72, 0.83, 0.96, 0.82)
+	rain_streak_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rain_streak_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rain_streak_mesh.material = rain_streak_material
+	rain_particles.draw_pass_1 = rain_streak_mesh
 	rain_particles.emitting = false
 	add_child(rain_particles)
 
@@ -488,6 +496,7 @@ func _update_environment_cycle(delta: float) -> void:
 	if not weather_initialized:
 		weather_initialized = true
 		weather_target = 1.0
+	rain_strength = 1.0
 	if weather_clock >= 38.0:
 		weather_clock = 0.0
 		var weather_roll: float = rng.randf()
@@ -517,7 +526,7 @@ func _update_environment_cycle(delta: float) -> void:
 		rain_particles.emitting = rain_strength > 0.12
 		if is_instance_valid(vehicle):
 			rain_particles.global_position = vehicle.global_position + Vector3(0.0, 7.5, 0.0)
-		rain_particles.amount = 40 + int(rain_strength * 280.0)
+		rain_particles.amount = 80 + int(rain_strength * 520.0)
 
 
 func _generate_until(target_x: float) -> void:
@@ -670,8 +679,9 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		# visibly meet the ground instead of floating beyond the road width.
 		_create_background_tree(Vector3(tree_x, tree_y, -5.45), rng.randf_range(0.85, 1.2))
 		if int(roundi(x1 / SEGMENT_LENGTH)) % 18 == 0:
-			_create_distant_hill(Vector3(tree_x + 24.0, tree_y - 9.0, -30.0), rng.randf_range(19.0, 27.0), Color(0.20, 0.29, 0.20))
-			_create_distant_hill(Vector3(tree_x + 42.0, tree_y - 11.0, 34.0), rng.randf_range(23.0, 31.0), Color(0.24, 0.32, 0.22))
+			_create_distant_mountain_range(Vector3(tree_x + 42.0, tree_y - 10.0, -48.0), 112.0, 34.0, 24.0, Color(0.19, 0.28, 0.22))
+			_create_distant_mountain_range(Vector3(tree_x + 55.0, tree_y - 12.0, 48.0), 126.0, 42.0, 26.0, Color(0.23, 0.31, 0.24))
+			_create_distant_mountain_range(Vector3(tree_x + 88.0, tree_y - 15.0, -82.0), 150.0, 48.0, 30.0, Color(0.29, 0.36, 0.32))
 		if rng.randf() < 0.55:
 			_create_background_tree(Vector3(tree_x, tree_y, 5.45), rng.randf_range(0.65, 0.9))
 		if rng.randf() < 0.72:
@@ -975,25 +985,46 @@ func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) 
 		parent.add_child(pebble)
 
 
-func _create_distant_hill(world_position: Vector3, radius: float, hill_color: Color) -> void:
-	var hill := MeshInstance3D.new()
-	hill.name = "DistantProceduralHill"
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 12
-	mesh.rings = 6
-	mesh.radius = radius
-	mesh.height = radius * 0.62
-	hill.mesh = mesh
-	hill.position = world_position
-	hill.scale = Vector3(1.8, 0.72, 0.85)
+func _create_distant_mountain_range(world_position: Vector3, width: float, height: float, depth: float, mountain_color: Color) -> void:
+	# Faceted triangular ridgelines read as a distant mountain range, not rounded primitive hills.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var peak_count: int = 7
+	var step: float = width / float(peak_count)
+	for peak_index in range(peak_count):
+		var left_x: float = -width * 0.5 + float(peak_index) * step
+		var right_x: float = left_x + step
+		var peak_x: float = lerpf(left_x, right_x, rng.randf_range(0.36, 0.64))
+		var peak_y: float = height * rng.randf_range(0.58, 1.0)
+		var front_z: float = depth * 0.5
+		var back_z: float = -depth * 0.5
+		var left_front := Vector3(left_x, 0.0, front_z)
+		var right_front := Vector3(right_x, 0.0, front_z)
+		var peak_front := Vector3(peak_x, peak_y, front_z)
+		var left_back := Vector3(left_x, 0.0, back_z)
+		var right_back := Vector3(right_x, 0.0, back_z)
+		var peak_back := Vector3(peak_x, peak_y, back_z)
+		var shade: float = rng.randf_range(0.78, 1.12)
+		var facet_color := Color(mountain_color.r * shade, mountain_color.g * shade, mountain_color.b * shade)
+		surface.set_color(facet_color)
+		for vertex in [left_front, peak_front, right_front, left_back, right_back, peak_back]:
+			surface.add_vertex(vertex)
+		for vertex in [left_front, left_back, peak_front, peak_front, left_back, peak_back,
+			peak_front, peak_back, right_front, right_front, peak_back, right_back,
+			right_front, right_back, left_front, left_front, right_back, left_back]:
+			surface.add_vertex(vertex)
+	surface.generate_normals()
+	var mountain := MeshInstance3D.new()
+	mountain.name = "DistantMountainRange"
+	mountain.mesh = surface.commit()
+	mountain.position = world_position
 	var material := StandardMaterial3D.new()
-	material.albedo_color = hill_color
-	material.roughness = 1.0
+	material.vertex_color_use_as_albedo = true
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hill.material_override = material
-	hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	terrain_root.add_child(hill)
-
+	material.roughness = 1.0
+	mountain.material_override = material
+	mountain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_root.add_child(mountain)
 
 func _create_background_tree(world_position: Vector3, tree_scale: float) -> void:
 	var tree_root: Node3D = Node3D.new()
