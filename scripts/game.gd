@@ -110,12 +110,12 @@ func _ready() -> void:
 	segment_material.uv1_triplanar = true
 	segment_material.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	segment_material.roughness = 1.0
-	dirt_ground_texture = DirtAlbedo
-	grass_ground_texture = GrassAlbedo
-	dirt_normal_texture = DirtNormal
-	grass_normal_texture = GrassNormal
-	dirt_roughness_texture = DirtRoughness
-	grass_roughness_texture = GrassRoughness
+	dirt_ground_texture = _prepare_ground_texture(DirtAlbedo)
+	grass_ground_texture = _prepare_ground_texture(GrassAlbedo)
+	dirt_normal_texture = _prepare_ground_texture(DirtNormal)
+	grass_normal_texture = _prepare_ground_texture(GrassNormal)
+	dirt_roughness_texture = _prepare_ground_texture(DirtRoughness)
+	grass_roughness_texture = _prepare_ground_texture(GrassRoughness)
 	mud_albedo_texture = MudAlbedo
 	mud_normal_texture = MudNormal
 	mud_roughness_texture = MudRoughness
@@ -742,7 +742,32 @@ func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 	material.shader = GroundShader
 	material.set_shader_parameter("trail_width", trail_width)
 	material.set_shader_parameter("side_surface", false)
+	material.set_shader_parameter("dirt_albedo", dirt_ground_texture)
+	material.set_shader_parameter("grass_albedo", grass_ground_texture)
+	material.set_shader_parameter("dirt_normal", dirt_normal_texture)
+	material.set_shader_parameter("grass_normal", grass_normal_texture)
+	material.set_shader_parameter("dirt_roughness", dirt_roughness_texture)
+	material.set_shader_parameter("grass_roughness", grass_roughness_texture)
+	material.set_shader_parameter("texture_tile_scale", 0.20)
+	material.set_shader_parameter("normal_strength", 0.68)
 	return material
+
+
+func _prepare_ground_texture(source: Texture2D) -> Texture2D:
+	# Generate mipmaps once for the ground maps. This reduces shimmer and
+	# texture blur/aliasing when the camera views the surface at a shallow angle.
+	if source == null:
+		return null
+	var image: Image = source.get_image()
+	if image == null:
+		push_warning("Could not read ground texture image; using imported texture as-is.")
+		return source
+	if not image.has_mipmaps():
+		var mipmap_error: Error = image.generate_mipmaps()
+		if mipmap_error != OK:
+			push_warning("Could not generate ground texture mipmaps; using imported texture as-is.")
+			return source
+	return ImageTexture.create_from_image(image)
 
 
 func _create_slab_side_mesh(length: float, height: float, width: float) -> ArrayMesh:
