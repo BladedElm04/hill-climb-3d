@@ -9,10 +9,10 @@ const CHECKPOINT_DISTANCE := 500.0
 # Enable temporarily to replay the same procedural terrain and pickup layout.
 const PHYSICS_TEST_MODE: bool = false
 const PHYSICS_TEST_SEED: int = 20261231
-const SOFT_BRIDGE_INTERVAL: float = 840.0
-const SOFT_BRIDGE_START: float = 260.0
-const SOFT_BRIDGE_END: float = 300.0
-const SOFT_BRIDGE_PLANK_COUNT: int = 24
+const SOFT_BRIDGE_INTERVAL: float = 420.0
+const SOFT_BRIDGE_START: float = 240.0
+const SOFT_BRIDGE_END: float = 280.0
+const SOFT_BRIDGE_PLANK_COUNT: int = 28
 
 var vehicle: RigidBody3D
 var terrain_root: Node3D
@@ -247,12 +247,12 @@ func _generate_until(target_x: float) -> void:
 				target_slope += 0.26 + difficulty * 0.18
 			elif section > 300.0 and section < 365.0:
 				target_slope += sin((section - 300.0) / 7.0) * (0.20 + difficulty * 0.12)
-			if bridge_section >= SOFT_BRIDGE_START - 20.0 and bridge_section < SOFT_BRIDGE_END + 20.0:
-				target_slope = 0.0
 			terrain_slope = lerpf(terrain_slope, target_slope, 0.72)
 			var max_initial_grade: float = 0.58 if next_x < 180.0 else 0.78 + difficulty * 0.42
 			terrain_slope = clampf(terrain_slope, -max_initial_grade, max_initial_grade)
 			if in_soft_bridge:
+				# The bridge begins at the crest of the approach hill. Keep the
+				# climb leading into it, then level only the suspended deck itself.
 				terrain_slope = 0.0
 		var rise := terrain_slope * SEGMENT_LENGTH
 		var next_y := clampf(terrain_y + rise, -5.0, 42.0 + next_x * 0.045)
@@ -393,8 +393,13 @@ func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: St
 
 
 func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
-	# Small dynamic stones settle onto the exact interpolated track height and
-	# can be nudged aside instead of behaving like immovable walls.
+	# Mix rounded stones with angular chunks and low, faceted boulders.
+	# Every visual variant has a matching collision shape so appearance and
+	# physical contact stay consistent.
+	var rock_variant: int = rng.randi_range(0, 2)
+	var rock_mesh: Mesh
+	var rock_shape: Shape3D
+	var rock_half_height: float = radius
 	var rock := RigidBody3D.new()
 	rock.name = "TerrainRock"
 	rock.mass = 0.35
@@ -406,19 +411,44 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 	rock.axis_lock_angular_x = true
 	rock.axis_lock_angular_y = true
 	rock.position = Vector3(x, terrain_ground_y + radius + 0.04, 0.0)
-	rock.rotation.z = rng.randf_range(-0.18, 0.18)
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radius = radius
-	rock_mesh.height = radius * 2.0
-	rock_mesh.radial_segments = 12
-	rock_mesh.rings = 8
+	rock.rotation.z = rng.randf_range(-0.35, 0.35)
+	if rock_variant == 0:
+		var rounded_mesh: SphereMesh = SphereMesh.new()
+		rounded_mesh.radius = radius
+		rounded_mesh.height = radius * 2.0
+		rounded_mesh.radial_segments = 12
+		rounded_mesh.rings = 8
+		rock_mesh = rounded_mesh
+		var rounded_shape: SphereShape3D = SphereShape3D.new()
+		rounded_shape.radius = radius
+		rock_shape = rounded_shape
+	elif rock_variant == 1:
+		var angular_mesh: BoxMesh = BoxMesh.new()
+		angular_mesh.size = Vector3(radius * 2.0, radius * 1.35, radius * 1.65)
+		rock_mesh = angular_mesh
+		var angular_shape: BoxShape3D = BoxShape3D.new()
+		angular_shape.size = angular_mesh.size
+		rock_shape = angular_shape
+		rock_half_height = radius * 0.675
+	else:
+		var faceted_mesh: CylinderMesh = CylinderMesh.new()
+		faceted_mesh.top_radius = radius * 0.68
+		faceted_mesh.bottom_radius = radius
+		faceted_mesh.height = radius * 1.6
+		faceted_mesh.radial_segments = 6
+		rock_mesh = faceted_mesh
+		var faceted_shape: CylinderShape3D = CylinderShape3D.new()
+		faceted_shape.radius = radius
+		faceted_shape.height = radius * 1.6
+		rock_shape = faceted_shape
+		rock_half_height = radius * 0.8
+		rock.rotation.x = PI * 0.5
+	rock.position.y = terrain_ground_y + rock_half_height + 0.04
 	var visual := MeshInstance3D.new()
 	visual.mesh = rock_mesh
 	visual.material_override = rock_material
 	rock.add_child(visual)
 	var collision := CollisionShape3D.new()
-	var rock_shape := SphereShape3D.new()
-	rock_shape.radius = radius
 	collision.shape = rock_shape
 	rock.add_child(collision)
 	terrain_root.add_child(rock)
