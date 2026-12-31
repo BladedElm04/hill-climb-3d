@@ -437,6 +437,11 @@ func _setup_environment() -> void:
 	sky_material.ground_bottom_color = Color(0.24, 0.27, 0.24)
 	sky_material.ground_horizon_color = Color(0.58, 0.62, 0.56)
 	sky_material.sun_angle_max = 32.0
+	sky_material.sky_energy_multiplier = 1.0
+	sky_material.ground_energy_multiplier = 0.72
+	sky_material.use_debanding = true
+	sky_material.sun_disk_enabled = true
+	sky_material.sun_disk_scale = 1.0
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -496,6 +501,8 @@ func _update_environment_cycle(delta: float) -> void:
 	var sun_height: float = sin(day_phase * TAU - PI * 0.5)
 	var daylight: float = clampf((sun_height + 0.16) / 0.72, 0.06, 1.0)
 	var sunset_amount: float = 1.0 - clampf(absf(sun_height) * 3.0, 0.0, 1.0)
+	if is_instance_valid(vehicle) and vehicle.has_method("set_headlights_enabled"):
+		vehicle.call("set_headlights_enabled", daylight < 0.30)
 	if is_instance_valid(sun_light):
 		sun_light.light_energy = lerpf(0.12, 1.45, daylight) * (1.0 - rain_strength * 0.28)
 		sun_light.light_color = Color(1.0, 0.61, 0.39).lerp(Color(1.0, 0.94, 0.82), 1.0 - sunset_amount * 0.82)
@@ -666,6 +673,9 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		# Place trees on the outer edges of the terrain slab so their trunks
 		# visibly meet the ground instead of floating beyond the road width.
 		_create_background_tree(Vector3(tree_x, tree_y, -5.45), rng.randf_range(0.85, 1.2))
+		if int(roundi(x1 / SEGMENT_LENGTH)) % 18 == 0:
+			_create_distant_hill(Vector3(tree_x + 24.0, tree_y - 9.0, -30.0), rng.randf_range(19.0, 27.0), Color(0.20, 0.29, 0.20))
+			_create_distant_hill(Vector3(tree_x + 42.0, tree_y - 11.0, 34.0), rng.randf_range(23.0, 31.0), Color(0.24, 0.32, 0.22))
 		if rng.randf() < 0.55:
 			_create_background_tree(Vector3(tree_x, tree_y, 5.45), rng.randf_range(0.65, 0.9))
 		if rng.randf() < 0.72:
@@ -967,6 +977,26 @@ func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) 
 			rng.randf_range(-0.35, 0.35)
 		)
 		parent.add_child(pebble)
+
+
+func _create_distant_hill(world_position: Vector3, radius: float, hill_color: Color) -> void:
+	var hill := MeshInstance3D.new()
+	hill.name = "DistantProceduralHill"
+	var mesh := SphereMesh.new()
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	mesh.radius = radius
+	mesh.height = radius * 0.62
+	hill.mesh = mesh
+	hill.position = world_position
+	hill.scale = Vector3(1.8, 0.72, 0.85)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = hill_color
+	material.roughness = 1.0
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hill.material_override = material
+	hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_root.add_child(hill)
 
 
 func _create_background_tree(world_position: Vector3, tree_scale: float) -> void:
