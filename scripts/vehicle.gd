@@ -109,7 +109,7 @@ func _physics_process(delta: float) -> void:
 				requested_force = engine_force * 0.5
 			var actual_force: float = clampf(requested_force, -traction_limit, traction_limit)
 			apply_force(wheel_forward * actual_force, contact_offset)
-			var wheel_drag: float = wheel_surface_drag[i] * 0.25
+			var wheel_drag: float = wheel_surface_drag[i] * 0.25 * clampf(normal_load / 45.0, 0.0, 1.0)
 			if wheel_drag > 0.0 and absf(longitudinal_speed) > 0.1:
 				apply_force(-wheel_forward * signf(longitudinal_speed) * wheel_drag, contact_offset)
 			if is_driven_wheel:
