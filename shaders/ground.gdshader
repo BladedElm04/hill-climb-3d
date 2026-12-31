@@ -4,40 +4,44 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D dirt_albedo : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D ground_normal : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D ground_roughness : repeat_enable, filter_linear_mipmap;
 uniform float trail_width = 6.0;
-uniform float texture_scale = 0.48;
-uniform float normal_strength = 0.7;
+uniform float texture_scale = 0.28;
+uniform float normal_strength = 0.88;
 
 void fragment() {
+	// UVs are world-space metres, not per-segment 0..1 coordinates.
 	vec2 detail_uv = UV * texture_scale;
 	vec3 dirt_color = texture(dirt_albedo, detail_uv).rgb;
 	vec3 grass_color = texture(grass_albedo, detail_uv).rgb;
 
-	float edge_wobble = sin(UV.x * 0.21 + 0.4) * 0.26;
-	edge_wobble += sin(UV.x * 0.073 + 1.8) * 0.18;
-	float half_trail = trail_width * 0.5 + edge_wobble;
-	float road_mask = 1.0 - smoothstep(half_trail - 0.34, half_trail + 0.70, abs(UV.y));
+	// Break up the trail boundary with low-frequency material noise instead
+	// of repeating sine-wave edges.
+	float edge_noise = texture(grass_albedo, UV * 0.055).g;
+	float edge_variation = (edge_noise - 0.34) * 1.65;
+	float broad_wobble = sin(UV.x * 0.17 + 0.7) * 0.12
+		+ sin(UV.x * 0.061 + 2.1) * 0.10;
+	float half_trail = trail_width * 0.5 + edge_variation + broad_wobble;
+	float lateral_distance = abs(UV.y);
+	float road_mask = 1.0 - smoothstep(half_trail - 0.28, half_trail + 0.48, lateral_distance);
 
-	float shoulder_wear = smoothstep(half_trail - 0.20, half_trail + 1.10, abs(UV.y));
-	shoulder_wear *= 1.0 - smoothstep(half_trail + 1.10, half_trail + 2.20, abs(UV.y));
-	vec3 worn_soil = mix(dirt_color * 0.82, grass_color, shoulder_wear);
+	// Worn soil and sparse grass soften the boundary without painting a hard stripe.
+	float shoulder_mask = smoothstep(half_trail - 0.30, half_trail + 0.62, lateral_distance);
+	shoulder_mask *= 1.0 - smoothstep(half_trail + 0.62, half_trail + 1.55, lateral_distance);
+	vec3 worn_soil = mix(dirt_color * 0.78, grass_color, shoulder_mask * 0.72);
 	ALBEDO = mix(grass_color, dirt_color, road_mask);
-	ALBEDO = mix(ALBEDO, worn_soil, shoulder_wear * 0.22);
+	ALBEDO = mix(ALBEDO, worn_soil, shoulder_mask * 0.30);
 
-	float left_wheel_rut = exp(-pow((UV.y - 0.68) / 0.16, 2.0));
-	float right_wheel_rut = exp(-pow((UV.y + 0.68) / 0.16, 2.0));
-	float wheel_ruts = (left_wheel_rut + right_wheel_rut) * road_mask;
-	ALBEDO *= mix(vec3(1.0), vec3(0.86, 0.83, 0.76), wheel_ruts * 0.34);
-	ROUGHNESS = 0.94;
+	// Two subtle compacted wheel paths, kept inside the dirt trail.
+	float left_rut = exp(-pow((UV.y - 0.70) / 0.19, 2.0));
+	float right_rut = exp(-pow((UV.y + 0.70) / 0.19, 2.0));
+	float wheel_ruts = (left_rut + right_rut) * road_mask;
+	ALBEDO *= mix(vec3(1.0), vec3(0.84, 0.81, 0.74), wheel_ruts * 0.24);
 
-	vec3 detail_normal = texture(ground_normal, detail_uv).rgb * 2.0 - 1.0;
-	float left_rut = exp(-pow((UV.y - 0.68) / 0.10, 2.0));
-	float right_rut = exp(-pow((UV.y + 0.68) / 0.10, 2.0));
-	float rut_height = -0.008 * (left_rut + right_rut) * road_mask;
-	float rut_slope = dFdy(rut_height) / max(abs(dFdy(UV.y)), 0.0001);
-	vec3 rut_normal = normalize(vec3(0.0, -rut_slope, 1.0));
-	vec3 combined_normal = normalize(vec3(detail_normal.xy + rut_normal.xy * road_mask, detail_normal.z * rut_normal.z));
-	NORMAL_MAP = combined_normal * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = normal_strength * 0.75;
-	ROUGHNESS = mix(ROUGHNESS, 0.87, wheel_ruts * 0.24);
+	vec3 sampled_normal = texture(ground_normal, detail_uv).rgb;
+	NORMAL_MAP = sampled_normal;
+	NORMAL_MAP_DEPTH = normal_strength * mix(0.72, 1.0, road_mask);
+
+	float surface_roughness = texture(ground_roughness, detail_uv).r;
+	ROUGHNESS = mix(surface_roughness, 0.84, clamp(wheel_ruts * 0.22, 0.0, 0.35));
 }
