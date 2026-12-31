@@ -496,7 +496,7 @@ func _update_environment_cycle(delta: float) -> void:
 	if not weather_initialized:
 		weather_initialized = true
 		weather_target = 1.0
-	rain_strength = 1.0
+		rain_strength = 1.0
 	if weather_clock >= 38.0:
 		weather_clock = 0.0
 		var weather_roll: float = rng.randf()
@@ -1302,9 +1302,9 @@ func _update_visual_effects(delta: float) -> void:
 	elif wet_contact:
 		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.72)
 	elif vehicle.grounded_wheels > 0:
-		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.055)
+		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.10)
 	if rain_strength > 0.12:
-		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * rain_strength * 0.12)
+		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * rain_strength * 0.025)
 	if vehicle.has_method("set_surface_dirt"):
 		vehicle.call("set_surface_dirt", vehicle_dirt)
 	for wheel_index in range(mini(2, dust_particles.size())):
