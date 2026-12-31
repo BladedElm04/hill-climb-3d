@@ -1076,8 +1076,9 @@ func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: St
 			var puddle := MeshInstance3D.new()
 			puddle.name = "MudWetPocket"
 			var puddle_x: float = midpoint_x + rng.randf_range(-1.35, 1.35)
+			var puddle_y: float = midpoint_y + (puddle_x - midpoint_x) * tan(slope) + 0.005
 			var puddle_z: float = rng.randf_range(-1.45, 1.45)
-			puddle.mesh = _build_irregular_surface_mesh(puddle_x, midpoint_y + 0.012, slope, rng.randf_range(0.45, 0.9), rng.randf_range(0.22, 0.52), 0.018, 20, puddle_z)
+			puddle.mesh = _build_irregular_surface_mesh(puddle_x, puddle_y, slope, rng.randf_range(0.45, 0.9), rng.randf_range(0.22, 0.52), 0.04, 20, puddle_z)
 			puddle.material_override = puddle_material
 			puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			terrain_root.add_child(puddle)
@@ -1334,7 +1335,7 @@ func _setup_dust_particles() -> void:
 	dust_mesh.radial_segments = 6
 	dust_mesh.rings = 4
 	dust_particles.mesh = dust_mesh
-	dust_particles.position = Vector3(-1.45, -0.38, 0.0)
+	dust_particles.position = Vector3(-1.25, -0.60, 0.0)
 	dust_particles.local_coords = false
 	dust_particles.emitting = false
 	vehicle.add_child(dust_particles)
