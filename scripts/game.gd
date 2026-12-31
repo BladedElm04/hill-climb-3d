@@ -1172,8 +1172,8 @@ func _start_run() -> void:
 	next_x = -20.0
 	terrain_y = 0.0
 	terrain_slope = 0.0
-	trail_width_current = 7.2
-	trail_width_target = 7.2
+	trail_width_current = 6.0
+	trail_width_target = 6.0
 	trail_width_change_countdown = 0
 	run_distance = 0.0
 	run_coins = 0

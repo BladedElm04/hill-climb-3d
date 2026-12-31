@@ -4,7 +4,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D dirt_albedo : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap;
 uniform float trail_width = 6.0;
-uniform float texture_scale = 0.48;
+uniform float texture_scale = 0.24;
 
 void fragment() {
 	vec2 detail_uv = UV * texture_scale;
