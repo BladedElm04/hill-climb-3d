@@ -302,6 +302,7 @@ func _update_soft_bridges(delta: float) -> void:
 		next_velocities[i] = aligned_velocity
 
 	# Apply the exact same final height profile to each collider and its mesh.
+	for i in range(active_planks.size()):
 		var plank_data: Dictionary = active_planks[i]
 		var plank: AnimatableBody3D = plank_data["body"] as AnimatableBody3D
 		var displacement: float = clampf(next_displacements[i], 0.0, 0.68)
