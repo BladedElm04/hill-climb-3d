@@ -291,7 +291,7 @@ func _build_vehicle() -> void:
 	wheel_material.albedo_color = Color(0.055, 0.06, 0.07)
 	wheel_material.roughness = 0.95
 	for x in [-1.125, 1.125]:
-		for z in [-0.72, 0.72]:
+		for z in [-0.68, 0.68]:
 			var anchor := Vector3(x, -0.08, z)
 			wheel_anchors.append(anchor)
 			var wheel_pivot := Node3D.new()
@@ -301,7 +301,7 @@ func _build_vehicle() -> void:
 			var wheel_mesh := CylinderMesh.new()
 			wheel_mesh.top_radius = WHEEL_RADIUS
 			wheel_mesh.bottom_radius = WHEEL_RADIUS
-			wheel_mesh.height = 0.38
+			wheel_mesh.height = 0.28
 			wheel_mesh.radial_segments = 32
 			wheel.mesh = wheel_mesh
 			wheel.material_override = wheel_material
