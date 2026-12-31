@@ -176,6 +176,10 @@ func _update_soft_bridges(delta: float) -> void:
 				target_displacement += wheel_influence
 		raw_targets.append(clampf(target_displacement, 0.0, 0.68))
 
+	var previous_displacements: Array[float] = []
+	for plank_data in soft_bridge_planks:
+		previous_displacements.append(float(plank_data["displacement"]))
+
 	var retained_planks: Array[Dictionary] = []
 	for i in range(soft_bridge_planks.size()):
 		var plank_data: Dictionary = soft_bridge_planks[i]
@@ -205,10 +209,10 @@ func _update_soft_bridges(delta: float) -> void:
 		var neighbor_displacement: float = displacement
 		var displacement_weight: float = 1.0
 		if i > 0:
-			neighbor_displacement += float(soft_bridge_planks[i - 1]["displacement"])
+			neighbor_displacement += previous_displacements[i - 1]
 			displacement_weight += 1.0
 		if i < soft_bridge_planks.size() - 1:
-			neighbor_displacement += float(soft_bridge_planks[i + 1]["displacement"])
+			neighbor_displacement += previous_displacements[i + 1]
 			displacement_weight += 1.0
 		neighbor_displacement /= displacement_weight
 		# The neighbor-coupling term behaves like flexible links between boards:
