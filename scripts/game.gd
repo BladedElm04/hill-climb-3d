@@ -1164,8 +1164,10 @@ func _update_visual_effects(delta: float) -> void:
 			break
 	if wet_contact:
 		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62) if not water_contact else Color(0.20, 0.55, 0.62, 0.62)
-	for wheel_index in range(2):
+	for wheel_index in range(mini(2, dust_particles.size())):
 		var particles: CPUParticles3D = dust_particles[wheel_index]
+		if not is_instance_valid(particles):
+			continue
 		var has_contact: bool = vehicle.wheel_normal_load[wheel_index] > 0.5
 		particles.color = surface_particle_color
 		if has_contact:
@@ -1512,6 +1514,10 @@ func _start_run() -> void:
 		child.queue_free()
 	for child in pickup_root.get_children():
 		child.queue_free()
+	for particles in dust_particles:
+		if is_instance_valid(particles):
+			particles.emitting = false
+	dust_particles.clear()
 	surface_hazards.clear()
 	tire_mark_nodes.clear()
 	tire_mark_timer = 0.0
