@@ -447,8 +447,8 @@ func _build_vehicle() -> void:
 		_add_cylinder_visual("ShockAbsorber", Vector3.ZERO, 0.075, 0.72, shock_material, suspension_root)
 		_add_cylinder_visual("ShockRod", Vector3(0.0, 0.0, 0.0), 0.035, 0.84, metal, suspension_root)
 		for coil_index in range(7):
-			var coil_y := -0.27 + float(coil_index) * 0.09
-			_add_torus_visual("CoilSpring", Vector3(0.0, coil_y, 0.0), 0.085, 0.125, spring_material, suspension_root)
+			var coil_axis_position := -0.27 + float(coil_index) * 0.09
+			_add_torus_visual("CoilSpring", Vector3(0.0, 0.0, coil_axis_position), 0.085, 0.125, spring_material, suspension_root)
 		suspension_visual_roots.append(suspension_root)
 
 	# One solid axle per wheel pair, kept between the inner tire sidewalls.
@@ -488,7 +488,9 @@ func _update_suspension_visuals() -> void:
 		var length := maxf(span.length(), 0.22)
 		root.position = (upper + lower) * 0.5
 		root.basis = Basis(Quaternion(Vector3.FORWARD, span.normalized()))
-		root.scale = Vector3(1.0, length / 0.84, 1.0)
+		# Cylinder and torus helpers are rotated so their longitudinal axis is local Z.
+		# Scale on Z to extend the damper and keep spring rings on the same axis.
+		root.scale = Vector3(1.0, 1.0, length / 0.84)
 
 
 	# Keep the axle centered between each pair and stop it before the tire sidewalls.
@@ -506,7 +508,7 @@ func _update_suspension_visuals() -> void:
 		var axle_length := maxf(axle_vector.length() - 0.78, 0.20)
 		axle_root.position = (left_pos + right_pos) * 0.5
 		axle_root.basis = Basis(Quaternion(Vector3.FORWARD, axle_vector.normalized()))
-		axle_root.scale = Vector3(1.0, axle_length, 1.0)
+		axle_root.scale = Vector3(1.0, 1.0, axle_length)
 
 
 
