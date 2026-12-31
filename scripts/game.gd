@@ -124,9 +124,13 @@ func _ready() -> void:
 	rock_albedo_texture = RockAlbedo
 	rock_normal_texture = RockNormal
 	rock_roughness_texture = RockRoughness
-	dirt_ground_material = _build_pbr_material(dirt_ground_texture, dirt_normal_texture, dirt_roughness_texture, 0.68, Vector3(0.28, 0.28, 0.28))
-	grass_ground_material = _build_pbr_material(grass_ground_texture, grass_normal_texture, grass_roughness_texture, 0.58, Vector3(0.28, 0.28, 0.28))
-	print("[PBR] Loaded dirt albedo: ", dirt_ground_texture.get_size(), " | grass albedo: ", grass_ground_texture.get_size())
+	dirt_ground_material = _build_pbr_material(dirt_ground_texture, null, null, 0.0, Vector3(0.075, 0.075, 0.075))
+	dirt_ground_material.albedo_color = Color(0.78, 0.78, 0.78, 1.0)
+	dirt_ground_material.roughness = 1.0
+	grass_ground_material = _build_pbr_material(grass_ground_texture, null, null, 0.0, Vector3(0.075, 0.075, 0.075))
+	grass_ground_material.albedo_color = Color(0.78, 0.78, 0.78, 1.0)
+	grass_ground_material.roughness = 1.0
+	print("[PBR] Ground albedo-only test | dirt: ", dirt_ground_texture.get_size(), " | grass: ", grass_ground_texture.get_size(), " | UV scale: 0.075 | normal maps disabled temporarily")
 	terrain_side_material = StandardMaterial3D.new()
 	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
 	terrain_side_material.roughness = 0.98
