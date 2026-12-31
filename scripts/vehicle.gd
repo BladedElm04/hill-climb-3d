@@ -6,10 +6,10 @@ const WHEEL_RADIUS := 0.48
 const SUSPENSION_REST_LENGTH: float = 0.62
 const SUSPENSION_MAX_LENGTH: float = 1.22
 const MAX_VISUAL_DROOP: float = 0.92
-const MIN_SPRING_STIFFNESS: float = 28.0
+const MIN_SPRING_STIFFNESS: float = 34.0
 const MAX_SPRING_STIFFNESS: float = 62.0
-const MIN_SPRING_DAMPING: float = 3.8
-const MAX_SPRING_DAMPING: float = 8.0
+const MIN_SPRING_DAMPING: float = 1.4
+const MAX_SPRING_DAMPING: float = 3.2
 const WHEEL_INERTIA: float = 0.32
 
 var wheel_nodes: Array[Node3D] = []
@@ -183,7 +183,7 @@ func _apply_suspension(delta: float) -> int:
 		var point_velocity: Vector3 = linear_velocity + angular_velocity.cross(offset)
 		# Suspension is compression-only: it must not pull the chassis toward
 		# the terrain when a wheel is extending over a crest or during takeoff.
-		var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, 0.0, 110.0)
+		var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, 0.0, 85.0)
 		if spring_force > 0.5:
 			apply_force(normal * spring_force, offset)
 			wheel_normal_load[i] = spring_force
