@@ -32,7 +32,7 @@ var game_over_panel: PanelContainer
 var garage_panel: PanelContainer
 var menu_panel: PanelContainer
 var segment_material: StandardMaterial3D
-var grass_material: StandardMaterial3D
+var terrain_materials: Array[StandardMaterial3D] = []
 var grass_tuft_material: StandardMaterial3D
 var tree_trunk_material: StandardMaterial3D
 var tree_leaf_material: StandardMaterial3D
@@ -83,11 +83,14 @@ func _ready() -> void:
 	segment_material.uv1_triplanar = true
 	segment_material.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	segment_material.roughness = 1.0
-	grass_material = StandardMaterial3D.new()
-	grass_material.albedo_texture = _build_grass_texture()
-	grass_material.uv1_triplanar = true
-	grass_material.uv1_scale = Vector3(0.28, 0.28, 0.28)
-	grass_material.roughness = 1.0
+	# Each material uses one continuous grass-to-dirt texture across the full
+	# 12 m terrain width. Different versions provide naturally varied trail widths.
+	for width_index: int in range(10):
+		var trail_width: float = 4.5 + float(width_index) * 0.5
+		var terrain_material: StandardMaterial3D = StandardMaterial3D.new()
+		terrain_material.albedo_texture = _build_terrain_texture(trail_width)
+		terrain_material.roughness = 1.0
+		terrain_materials.append(terrain_material)
 	grass_tuft_material = StandardMaterial3D.new()
 	grass_tuft_material.albedo_color = Color(0.25, 0.36, 0.16)
 	grass_tuft_material.roughness = 1.0
@@ -491,26 +494,16 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	mesh.size = Vector3(length, 0.6, 12.0)
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
-	# The full terrain slab is grassy; only the central wheel corridor is dirt.
-	visual.material_override = grass_material
-	segment.add_child(visual)
-
-	# Vary the trail width in longer stretches, easing between widths so
-	# the dirt path feels naturally worn rather than changing abruptly per slab.
+	# One texture covers the entire terrain slab: dirt in the middle, grass at
+	# both sides, with irregular blended edges and no overlapping surfaces.
 	if trail_width_change_countdown <= 0:
-		trail_width_target = rng.randf_range(4.8, 9.0)
+		trail_width_target = rng.randf_range(4.5, 9.0)
 		trail_width_change_countdown = rng.randi_range(3, 7)
 	trail_width_current = lerpf(trail_width_current, trail_width_target, 0.34)
 	trail_width_change_countdown -= 1
-
-	var trail_mesh: BoxMesh = BoxMesh.new()
-	trail_mesh.size = Vector3(length + 0.04, 0.02, trail_width_current)
-	var trail_visual: MeshInstance3D = MeshInstance3D.new()
-	trail_visual.mesh = trail_mesh
-	trail_visual.material_override = segment_material
-	# Keep the dirt clearly above the grass slab to prevent z-fighting.
-	trail_visual.position = Vector3(0.0, 0.075, 0.0)
-	segment.add_child(trail_visual)
+	var terrain_material_index: int = clampi(roundi((trail_width_current - 4.5) / 0.5), 0, terrain_materials.size() - 1)
+	visual.material_override = terrain_materials[terrain_material_index]
+	segment.add_child(visual)
 
 	# Sparse grass tufts grow along the outer shoulders, away from the wheels.
 	for side: float in [-1.0, 1.0]:
@@ -564,23 +557,41 @@ func _build_dirt_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-func _build_grass_texture() -> ImageTexture:
-	var image: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+func _build_terrain_texture(trail_width: float) -> ImageTexture:
+	# Texture coordinates span the whole top face of a 10 x 12 m terrain slab.
+	# X runs along the road; Y runs from the left grass shoulder to the right.
+	var image: Image = Image.create(256, 128, false, Image.FORMAT_RGBA8)
 	var texture_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	texture_rng.seed = 194725
-	for y: int in range(128):
-		for x: int in range(128):
+	texture_rng.seed = 194725 + int(roundi(trail_width * 100.0))
+	var half_trail: float = trail_width / 24.0
+	for x: int in range(256):
+		var center_offset: float = texture_rng.randf_range(-0.018, 0.018)
+		var edge_variation: float = texture_rng.randf_range(-0.018, 0.018)
+		for y: int in range(128):
+			var lateral: float = (float(y) / 127.0) - 0.5
+			var distance_from_center: float = absf(lateral - center_offset)
+			var local_half_trail: float = half_trail + edge_variation
+			var blend: float = smoothstep(local_half_trail - 0.018, local_half_trail + 0.025, distance_from_center)
 			var grain: float = texture_rng.randf()
-			var variation: float = texture_rng.randf_range(-0.045, 0.045)
-			var base_color: Color = Color(0.19, 0.255, 0.13)
-			if grain > 0.94:
-				base_color = Color(0.115, 0.16, 0.09)
-			elif grain < 0.07:
-				base_color = Color(0.27, 0.31, 0.17)
-			base_color.r = clampf(base_color.r + variation, 0.0, 1.0)
-			base_color.g = clampf(base_color.g + variation, 0.0, 1.0)
-			base_color.b = clampf(base_color.b + variation * 0.7, 0.0, 1.0)
-			image.set_pixel(x, y, base_color)
+			var dirt_variation: float = texture_rng.randf_range(-0.035, 0.035)
+			var grass_variation: float = texture_rng.randf_range(-0.035, 0.035)
+			var dirt_color: Color = Color(0.34, 0.255, 0.18)
+			var grass_color: Color = Color(0.19, 0.255, 0.13)
+			if grain > 0.975:
+				dirt_color = Color(0.20, 0.155, 0.115)
+			elif grain < 0.035:
+				dirt_color = Color(0.43, 0.335, 0.245)
+			dirt_color = Color(
+				clampf(dirt_color.r + dirt_variation, 0.0, 1.0),
+				clampf(dirt_color.g + dirt_variation, 0.0, 1.0),
+				clampf(dirt_color.b + dirt_variation, 0.0, 1.0)
+			)
+			grass_color = Color(
+				clampf(grass_color.r + grass_variation, 0.0, 1.0),
+				clampf(grass_color.g + grass_variation, 0.0, 1.0),
+				clampf(grass_color.b + grass_variation * 0.7, 0.0, 1.0)
+			)
+			image.set_pixel(x, y, dirt_color.lerp(grass_color, blend))
 	return ImageTexture.create_from_image(image)
 
 
