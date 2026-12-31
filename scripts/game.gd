@@ -521,9 +521,11 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	if int(roundi(x1 / SEGMENT_LENGTH)) % 3 == 0:
 		var tree_x: float = (x1 + x2) * 0.5
 		var tree_y: float = (y1 + y2) * 0.5 - 0.1
-		_create_background_tree(Vector3(tree_x, tree_y, -25.0), rng.randf_range(0.85, 1.2))
+		# Keep scenery just beyond the road shoulder. The old positions at
+		# Z=-25/-31 were outside the terrain slab, making trees look airborne.
+		_create_background_tree(Vector3(tree_x, tree_y, -7.2), rng.randf_range(0.85, 1.2))
 		if rng.randf() < 0.55:
-			_create_background_tree(Vector3(tree_x + rng.randf_range(7.0, 13.0), tree_y - 0.5, -31.0), rng.randf_range(0.65, 0.9))
+			_create_background_tree(Vector3(tree_x + rng.randf_range(7.0, 13.0), tree_y - 0.5, -8.8), rng.randf_range(0.65, 0.9))
 
 
 func _build_dirt_texture() -> ImageTexture:
@@ -535,10 +537,19 @@ func _build_dirt_texture() -> ImageTexture:
 			var variation: float = texture_rng.randf_range(-0.075, 0.075)
 			var base_color: Color = Color(0.39, 0.27, 0.16)
 			var grain: float = texture_rng.randf()
-			if grain > 0.94:
+			# Darker, irregular longitudinal bands suggest compacted tire paths.
+			var rut_pattern: float = sin(float(y) * 0.105 + sin(float(x) * 0.045) * 0.7)
+			if absf(rut_pattern) > 0.88 and grain > 0.24:
+				base_color = Color(0.27, 0.19, 0.12)
+			elif grain > 0.94:
 				base_color = Color(0.22, 0.16, 0.105)
 			elif grain < 0.08:
 				base_color = Color(0.53, 0.39, 0.24)
+			# Broad, softly varying green patches make the road edges feel
+			# overgrown instead of looking like a uniformly brown slab.
+			var vegetation_pattern: float = sin(float(x) * 0.16 + sin(float(y) * 0.09) * 1.8) * cos(float(y) * 0.14 + sin(float(x) * 0.11) * 1.5)
+			if vegetation_pattern > 0.76 and grain > 0.16:
+				base_color = Color(0.25, 0.34, 0.14) if grain > 0.55 else Color(0.32, 0.39, 0.17)
 			base_color.r = clampf(base_color.r + variation, 0.0, 1.0)
 			base_color.g = clampf(base_color.g + variation * 0.8, 0.0, 1.0)
 			base_color.b = clampf(base_color.b + variation * 0.55, 0.0, 1.0)
