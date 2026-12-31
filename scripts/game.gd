@@ -86,13 +86,13 @@ func _ready() -> void:
 	grass_material.uv1_scale = Vector3(0.28, 0.28, 0.28)
 	grass_material.roughness = 1.0
 	grass_tuft_material = StandardMaterial3D.new()
-	grass_tuft_material.albedo_color = Color(0.31, 0.48, 0.16)
+	grass_tuft_material.albedo_color = Color(0.25, 0.36, 0.16)
 	grass_tuft_material.roughness = 1.0
 	tree_trunk_material = StandardMaterial3D.new()
-	tree_trunk_material.albedo_color = Color(0.25, 0.14, 0.075)
+	tree_trunk_material.albedo_color = Color(0.22, 0.16, 0.11)
 	tree_trunk_material.roughness = 1.0
 	tree_leaf_material = StandardMaterial3D.new()
-	tree_leaf_material.albedo_color = Color(0.16, 0.34, 0.12)
+	tree_leaf_material.albedo_color = Color(0.19, 0.27, 0.15)
 	tree_leaf_material.roughness = 1.0
 	mud_material = StandardMaterial3D.new()
 	mud_material.albedo_color = Color(0.19, 0.12, 0.07)
@@ -603,24 +603,25 @@ func _create_background_tree(world_position: Vector3, tree_scale: float) -> void
 	trunk_mesh.top_radius = 0.16
 	trunk_mesh.bottom_radius = 0.24
 	trunk_mesh.height = 2.8
-	trunk_mesh.radial_segments = 6
+	trunk_mesh.radial_segments = 10
 	var trunk: MeshInstance3D = MeshInstance3D.new()
 	trunk.mesh = trunk_mesh
 	trunk.material_override = tree_trunk_material
 	trunk.position.y = 1.35
 	tree_root.add_child(trunk)
 
+	# Rounded, overlapping foliage clusters avoid the stacked-cone cartoon look.
 	for tier: int in range(3):
-		var canopy_mesh: CylinderMesh = CylinderMesh.new()
-		canopy_mesh.top_radius = 0.0
-		canopy_mesh.bottom_radius = 1.35 - float(tier) * 0.25
-		canopy_mesh.height = 2.4
-		canopy_mesh.radial_segments = 7
+		var canopy_mesh: SphereMesh = SphereMesh.new()
+		canopy_mesh.radius = 1.0
+		canopy_mesh.height = 2.0
+		canopy_mesh.radial_segments = 16
+		canopy_mesh.rings = 10
 		var canopy: MeshInstance3D = MeshInstance3D.new()
 		canopy.mesh = canopy_mesh
 		canopy.material_override = tree_leaf_material
-		canopy.position.y = 2.0 + float(tier) * 0.85
-		canopy.rotation.y = float(tier) * 0.35
+		canopy.scale = Vector3(1.0 - float(tier) * 0.12, 1.0 + float(tier) * 0.04, 0.9)
+		canopy.position = Vector3(0.0, 2.35 + float(tier) * 0.48, 0.0)
 		tree_root.add_child(canopy)
 
 
