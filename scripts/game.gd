@@ -67,8 +67,8 @@ var mud_material: StandardMaterial3D
 var water_material: StandardMaterial3D
 var bridge_material: StandardMaterial3D
 var rock_material: StandardMaterial3D
-var trail_width_current: float = 7.2
-var trail_width_target: float = 7.2
+var trail_width_current: float = 6.0
+var trail_width_target: float = 6.0
 var trail_width_change_countdown: int = 0
 
 
@@ -92,8 +92,8 @@ func _ready() -> void:
 	dirt_ground_texture = ground_textures[0]
 	grass_ground_texture = ground_textures[1]
 	ground_normal_texture = ground_textures[2]
-	for width_index: int in range(6):
-		var trail_width: float = 6.5 + float(width_index) * 0.5
+	for width_index: int in range(5):
+		var trail_width: float = 5.5 + float(width_index) * 0.5
 		terrain_materials.append(_build_terrain_material(trail_width))
 	terrain_side_material = StandardMaterial3D.new()
 	terrain_side_material.albedo_color = Color(0.30, 0.245, 0.16)
@@ -528,7 +528,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	# The box remains the exact collision/render slab; this thin top surface
 	# provides continuous world-scale UVs without changing gameplay geometry.
 	if trail_width_change_countdown <= 0:
-		trail_width_target = rng.randf_range(6.5, 9.0)
+		trail_width_target = rng.randf_range(5.5, 7.5)
 		trail_width_change_countdown = rng.randi_range(3, 7)
 	trail_width_current = lerpf(trail_width_current, trail_width_target, 0.34)
 	trail_width_change_countdown -= 1
@@ -673,17 +673,17 @@ func _create_track_surface(parent: Node3D, segment_length: float, center_x: floa
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half_length: float = segment_length * 0.5
 	var texture_start_x: float = center_x - half_length * cos(slope)
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -6.0), Vector2(texture_start_x, 6.0))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, 6.0), Vector2(texture_start_x, -6.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, 6.0), Vector2(texture_start_x + segment_length * cos(slope), -6.0))
-	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -6.0), Vector2(texture_start_x, 6.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, 6.0), Vector2(texture_start_x + segment_length * cos(slope), -6.0))
-	_add_ground_vertex(surface, Vector3(half_length, 0.306, -6.0), Vector2(texture_start_x + segment_length * cos(slope), 6.0))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -10.0), Vector2(texture_start_x, 10.0))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, 10.0), Vector2(texture_start_x, -10.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, 10.0), Vector2(texture_start_x + segment_length * cos(slope), -10.0))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -10.0), Vector2(texture_start_x, 10.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, 10.0), Vector2(texture_start_x + segment_length * cos(slope), -10.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, -10.0), Vector2(texture_start_x + segment_length * cos(slope), 10.0))
 	surface.generate_tangents()
 	var surface_instance := MeshInstance3D.new()
 	surface_instance.name = "GroundSurface"
 	surface_instance.mesh = surface.commit()
-	surface_instance.material_override = terrain_materials[clampi(roundi((trail_width - 6.5) / 0.5), 0, terrain_materials.size() - 1)]
+	surface_instance.material_override = terrain_materials[clampi(roundi((trail_width - 5.5) / 0.5), 0, terrain_materials.size() - 1)]
 	parent.add_child(surface_instance)
 
 
