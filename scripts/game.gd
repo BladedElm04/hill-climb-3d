@@ -437,11 +437,7 @@ func _setup_environment() -> void:
 	sky_material.ground_bottom_color = Color(0.24, 0.27, 0.24)
 	sky_material.ground_horizon_color = Color(0.58, 0.62, 0.56)
 	sky_material.sun_angle_max = 32.0
-	sky_material.sky_energy_multiplier = 1.0
-	sky_material.ground_energy_multiplier = 0.72
 	sky_material.use_debanding = true
-	sky_material.sun_disk_enabled = true
-	sky_material.sun_disk_scale = 1.0
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
