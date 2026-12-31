@@ -12,7 +12,7 @@ const PHYSICS_TEST_SEED: int = 20261231
 const SOFT_BRIDGE_INTERVAL: float = 840.0
 const SOFT_BRIDGE_START: float = 260.0
 const SOFT_BRIDGE_END: float = 300.0
-const SOFT_BRIDGE_PLANK_COUNT: int = 12
+const SOFT_BRIDGE_PLANK_COUNT: int = 24
 
 var vehicle: RigidBody3D
 var terrain_root: Node3D
@@ -25,6 +25,7 @@ var turbo_bar: ProgressBar
 var coins_label: Label
 var checkpoint_label: Label
 var status_label: Label
+var reset_button: Button
 var menu_layer: CanvasLayer
 var game_over_panel: PanelContainer
 var garage_panel: PanelContainer
@@ -151,11 +152,14 @@ func _update_soft_bridges(delta: float) -> void:
 		var displacement: float = float(plank_data["displacement"])
 		var spring_velocity: float = float(plank_data["velocity"])
 		var target_displacement: float = 0.0
-		if is_instance_valid(vehicle) and absf(vehicle.global_position.x - plank_x) < 2.0 and vehicle.global_position.y > base_y and vehicle.global_position.y < base_y + 3.0:
-			target_displacement = 0.34
-		var spring_acceleration: float = (target_displacement - displacement) * 30.0 - spring_velocity * 8.0
+		if is_instance_valid(vehicle) and vehicle.global_position.y > base_y - 1.0 and vehicle.global_position.y < base_y + 4.0:
+			# Spread the load over neighboring boards so the bridge bends like a
+			# suspended rope deck instead of dropping one isolated plank at a time.
+			var distance_from_vehicle: float = absf(vehicle.global_position.x - plank_x)
+			target_displacement = 0.52 * exp(-pow(distance_from_vehicle / 7.0, 2.0))
+		var spring_acceleration: float = (target_displacement - displacement) * 24.0 - spring_velocity * 7.5
 		spring_velocity += spring_acceleration * delta
-		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.42)
+		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.58)
 		plank.position.y = base_y - displacement
 		plank_data["displacement"] = displacement
 		plank_data["velocity"] = spring_velocity
@@ -224,15 +228,26 @@ func _generate_until(target_x: float) -> void:
 			_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
+			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
 			if rng.randf() < 0.035 + difficulty * 0.035:
-				hazard_kind = "water" if rng.randf() < 0.42 else "mud"
+				# Water is reserved for nearly level ground; steeper sections may
+				# receive mud, but never a pool sitting on a hill face.
+				if segment_grade <= 0.12 and rng.randf() < 0.42:
+					hazard_kind = "water"
+				else:
+					hazard_kind = "mud"
 			if not hazard_kind.is_empty():
 				_create_surface_hazard(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y, hazard_kind)
 			elif rng.randf() < 0.09 + difficulty * 0.07:
-				var rock_radius: float = rng.randf_range(0.34, 0.72 + difficulty * 0.16)
-				_create_rock(next_x + rng.randf_range(2.0, 7.5), lerpf(terrain_y, next_y, 0.5), rock_radius)
-				if rng.randf() < 0.38:
-					_create_rock(next_x + 7.8, next_y, rng.randf_range(0.20, 0.34))
+				var rock_radius: float = rng.randf_range(0.20, 0.42 + difficulty * 0.05)
+				var rock_x: float = next_x + rng.randf_range(2.0, 7.5)
+				var rock_progress: float = (rock_x - next_x) / SEGMENT_LENGTH
+				var rock_ground_y: float = lerpf(terrain_y, next_y, rock_progress)
+				_create_rock(rock_x, rock_ground_y, rock_radius)
+				if rng.randf() < 0.28:
+					var second_rock_x: float = next_x + 7.8
+					var second_rock_y: float = lerpf(terrain_y, next_y, 0.78)
+					_create_rock(second_rock_x, second_rock_y, rng.randf_range(0.18, 0.28)))
 		# Coins are sparse rewards placed around demanding climbs and crests,
 		# rather than a continuous trail across every easy section.
 		if next_x > 90.0 and terrain_slope > 0.34 and rng.randf() < 0.16:
@@ -282,12 +297,12 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
-	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.18
+	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) - 0.08
 	for i in range(SOFT_BRIDGE_PLANK_COUNT):
 		var progress: float = (float(i) + 0.5) / float(SOFT_BRIDGE_PLANK_COUNT)
 		var plank_x: float = start_x + progress * bridge_length
 		var surface_y: float = lerpf(start_y, end_y, progress) + 0.05
-		var plank_base_y: float = surface_y - 0.11
+		var plank_base_y: float = surface_y - 0.10
 		var plank := AnimatableBody3D.new()
 		plank.name = "SoftBridgePlank_%02d" % i
 		plank.sync_to_physics = true
@@ -296,7 +311,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		plank.position = Vector3(plank_x, plank_base_y, 0.0)
 		plank.rotation.z = slope
 		var plank_mesh := BoxMesh.new()
-		plank_mesh.size = Vector3(plank_width, 0.22, 6.0)
+		plank_mesh.size = Vector3(plank_width, 0.16, 6.0)
 		var visual := MeshInstance3D.new()
 		visual.mesh = plank_mesh
 		visual.material_override = bridge_material
@@ -328,13 +343,21 @@ func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: St
 		surface_hazards.append({"x_start": x1 + 0.5, "x_end": x2 - 0.5, "y": (y1 + y2) * 0.5, "drag": 22.0, "grip": 0.58})
 
 
-func _create_rock(x: float, terrain_mid_y: float, radius: float) -> void:
-	var rock := StaticBody3D.new()
+func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
+	# Small dynamic stones settle onto the exact interpolated track height and
+	# can be nudged aside instead of behaving like immovable walls.
+	var rock := RigidBody3D.new()
 	rock.name = "TerrainRock"
+	rock.mass = 0.35
 	rock.collision_layer = 1
 	rock.collision_mask = 1
-	rock.position = Vector3(x, terrain_mid_y + 0.05 + radius * 0.78, 0.0)
-	rock.rotation.z = rng.randf_range(-0.35, 0.35)
+	rock.linear_damp = 0.45
+	rock.angular_damp = 0.8
+	rock.axis_lock_linear_z = true
+	rock.axis_lock_angular_x = true
+	rock.axis_lock_angular_y = true
+	rock.position = Vector3(x, terrain_ground_y + radius * 0.92, 0.0)
+	rock.rotation.z = rng.randf_range(-0.18, 0.18)
 	var rock_mesh := SphereMesh.new()
 	rock_mesh.radius = radius
 	rock_mesh.height = radius * 2.0
@@ -437,6 +460,17 @@ func _setup_hud() -> void:
 	checkpoint_label = _make_label(column, "NEXT CHECKPOINT  500 m", 12)
 	status_label = _make_label(layer, "", 18)
 	status_label.position = Vector2(440, 22)
+	reset_button = Button.new()
+	reset_button.text = "RESET RUN"
+	reset_button.custom_minimum_size = Vector2(150, 44)
+	reset_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	reset_button.offset_left = -170.0
+	reset_button.offset_top = 18.0
+	reset_button.offset_right = -20.0
+	reset_button.offset_bottom = 62.0
+	reset_button.visible = false
+	reset_button.pressed.connect(_reset_run)
+	layer.add_child(reset_button)
 	var controls := Label.new()
 	controls.text = "W / ↑ GAS = NOSE UP     S / ↓ BRAKE = NOSE DOWN"
 	controls.position = Vector2(22, 670)
@@ -501,6 +535,8 @@ func _end_run(reason: String) -> void:
 		return
 	run_active = false
 	game_finished = true
+	if is_instance_valid(reset_button):
+		reset_button.visible = false
 	coins += 0
 	best_distance = maxf(best_distance, run_distance)
 	_save_game()
@@ -509,6 +545,14 @@ func _end_run(reason: String) -> void:
 	Input.action_release("tilt_left")
 	Input.action_release("tilt_right")
 	_show_game_over(reason)
+
+
+func _reset_run() -> void:
+	if not run_active:
+		return
+	best_distance = maxf(best_distance, run_distance)
+	_save_game()
+	_start_run()
 
 
 func _start_run() -> void:
@@ -540,11 +584,15 @@ func _start_run() -> void:
 	vehicle.controls_enabled = true
 	run_active = true
 	game_finished = false
+	if is_instance_valid(reset_button):
+		reset_button.visible = true
 	status_label.text = ""
 	_clear_menu()
 
 
 func _show_main_menu() -> void:
+	if is_instance_valid(reset_button):
+		reset_button.visible = false
 	_clear_menu()
 	menu_panel = _make_menu_panel("HILL CLIMB 3D")
 	var column := menu_panel.get_child(0) as VBoxContainer
