@@ -499,6 +499,7 @@ func _setup_environment() -> void:
 	add_child(sun)
 	rain_particles = CPUParticles3D.new()
 	rain_particles.name = "RainWeather"
+	rain_particles.visibility_aabb = AABB(Vector3(-22.0, -14.0, -10.0), Vector3(44.0, 30.0, 20.0))
 	rain_particles.amount = 320
 	rain_particles.lifetime = 0.85
 	rain_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
