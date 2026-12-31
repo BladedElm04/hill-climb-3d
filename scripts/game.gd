@@ -441,7 +441,9 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 		faceted_shape.radius = radius
 		faceted_shape.height = radius * 1.6
 		rock_shape = faceted_shape
-		rock_half_height = radius * 0.8
+		# With the cylinder axis rotated into the depth of the lane,
+		# its vertical half-extent is its radius.
+		rock_half_height = radius
 		rock.rotation.x = PI * 0.5
 	rock.position.y = terrain_ground_y + rock_half_height + 0.04
 	var visual := MeshInstance3D.new()
