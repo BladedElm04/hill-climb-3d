@@ -257,62 +257,94 @@ func _has_ground_contact() -> bool:
 
 
 func _build_vehicle() -> void:
-	var chassis: BoxMesh = BoxMesh.new()
-	chassis.size = Vector3(2.9, 0.88, 1.62)
-	body_visual = MeshInstance3D.new()
-	body_visual.mesh = chassis
+	# Classic open-top utility jeep. All parts below are visual only;
+	# the original chassis collider, suspension anchors and wheel physics stay intact.
 	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.95, 0.31, 0.08)
-	paint.metallic = 0.25
-	paint.roughness = 0.35
-	body_visual.material_override = paint
-	body_visual.position = Vector3(0.0, 0.2, 0.0)
-	add_child(body_visual)
-	var hood_mesh: BoxMesh = BoxMesh.new()
-	hood_mesh.size = Vector3(0.95, 0.20, 1.58)
-	var hood_visual: MeshInstance3D = MeshInstance3D.new()
-	hood_visual.mesh = hood_mesh
-	hood_visual.material_override = paint
-	hood_visual.position = Vector3(0.88, 0.70, 0.0)
-	add_child(hood_visual)
+	paint.albedo_color = Color(0.31, 0.39, 0.22)
+	paint.metallic = 0.05
+	paint.roughness = 0.82
+	var dark_paint := StandardMaterial3D.new()
+	dark_paint.albedo_color = Color(0.075, 0.085, 0.065)
+	dark_paint.roughness = 0.92
+	var rubber := StandardMaterial3D.new()
+	rubber.albedo_color = Color(0.035, 0.04, 0.038)
+	rubber.roughness = 0.98
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.42, 0.44, 0.39)
+	metal.metallic = 0.68
+	metal.roughness = 0.42
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.10, 0.19, 0.21, 0.48)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.18
+	var seat_material := StandardMaterial3D.new()
+	seat_material.albedo_color = Color(0.16, 0.105, 0.065)
+	seat_material.roughness = 0.95
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(0.72, 0.48, 0.32)
+	skin.roughness = 0.9
+	var clothes := StandardMaterial3D.new()
+	clothes.albedo_color = Color(0.22, 0.28, 0.19)
+	clothes.roughness = 0.95
+	var pants := StandardMaterial3D.new()
+	pants.albedo_color = Color(0.12, 0.16, 0.12)
+	pants.roughness = 0.98
+	var hair := StandardMaterial3D.new()
+	hair.albedo_color = Color(0.12, 0.075, 0.045)
+	hair.roughness = 1.0
+
+	# Lower tub and front engine hood.
+	body_visual = _add_box_visual("JeepBodyTub", Vector3(2.65, 0.48, 1.48), Vector3(-0.05, 0.12, 0.0), paint)
+	_add_box_visual("FlatEngineHood", Vector3(1.12, 0.25, 1.52), Vector3(0.91, 0.57, 0.0), paint)
+	_add_box_visual("FrontGrille", Vector3(0.055, 0.43, 0.78), Vector3(1.49, 0.48, 0.0), dark_paint)
+	for grille_z in [-0.27, -0.18, -0.09, 0.0, 0.09, 0.18, 0.27]:
+		_add_box_visual("GrilleSlat", Vector3(0.07, 0.31, 0.035), Vector3(1.525, 0.48, grille_z), metal)
+	_add_box_visual("FrontBumper", Vector3(0.22, 0.16, 1.88), Vector3(1.62, 0.12, 0.0), metal)
+	_add_box_visual("RearBumper", Vector3(0.18, 0.15, 1.78), Vector3(-1.47, 0.02, 0.0), metal)
+
+	# Open side panels, steps and wheel arches.
+	for side: float in [-1.0, 1.0]:
+		_add_box_visual("SideTubPanel", Vector3(1.78, 0.43, 0.10), Vector3(-0.48, 0.31, side * 0.76), paint)
+		_add_box_visual("SideStep", Vector3(0.88, 0.09, 0.22), Vector3(-0.38, -0.02, side * 0.86), dark_paint)
+		_add_box_visual("FrontFender", Vector3(0.82, 0.13, 0.20), Vector3(1.08, 0.02, side * 0.84), paint)
+		_add_box_visual("RearFender", Vector3(0.82, 0.13, 0.20), Vector3(-1.12, 0.02, side * 0.84), paint)
+		_add_box_visual("HeadlightHousing", Vector3(0.10, 0.30, 0.34), Vector3(1.48, 0.57, side * 0.58), dark_paint)
+		_add_sphere_visual("RoundHeadlight", Vector3(1.545, 0.59, side * 0.58), 0.115, metal)
+		_add_box_visual("TailLight", Vector3(0.09, 0.22, 0.16), Vector3(-1.42, 0.25, side * 0.70), dark_paint)
+
+	# Upright split windshield frame, with a subtle glass panel.
+	_add_box_visual("WindshieldGlass", Vector3(0.045, 0.66, 1.40), Vector3(0.43, 1.02, 0.0), glass, -0.10)
+	_add_box_visual("WindshieldTop", Vector3(0.11, 0.10, 1.62), Vector3(0.39, 1.39, 0.0), dark_paint, -0.10)
+	for side: float in [-1.0, 1.0]:
+		_add_box_visual("WindshieldPillar", Vector3(0.10, 0.78, 0.11), Vector3(0.43, 1.02, side * 0.76), paint, -0.10)
+	# Rear roll bar: the cabin remains completely open.
+	_add_box_visual("RollBarCross", Vector3(0.11, 0.11, 1.52), Vector3(-1.12, 1.32, 0.0), dark_paint)
+	for side: float in [-1.0, 1.0]:
+		_add_box_visual("RollBarLeg", Vector3(0.11, 0.86, 0.11), Vector3(-1.12, 0.91, side * 0.70), dark_paint, -0.08)
+
+	# Seats and a simple, clearly visible low-poly driver.
+	_add_box_visual("DriverSeatBase", Vector3(0.62, 0.16, 0.60), Vector3(-0.43, 0.43, 0.0), seat_material)
+	_add_box_visual("DriverSeatBack", Vector3(0.18, 0.68, 0.60), Vector3(-0.72, 0.77, 0.0), seat_material, -0.12)
+	_add_box_visual("PassengerSeatBase", Vector3(0.62, 0.16, 0.48), Vector3(-0.43, 0.43, -0.48), seat_material)
+	_add_box_visual("PassengerSeatBack", Vector3(0.18, 0.68, 0.48), Vector3(-0.72, 0.77, -0.48), seat_material, -0.12)
+	_add_capsule_visual("DriverTorso", Vector3(-0.25, 0.91, 0.30), 0.22, 0.58, clothes, -0.10)
+	_add_sphere_visual("DriverHead", Vector3(-0.16, 1.38, 0.30), 0.205, skin)
+	_add_sphere_visual("DriverHair", Vector3(-0.18, 1.49, 0.30), 0.18, hair)
+	_add_box_visual("DriverLegs", Vector3(0.48, 0.19, 0.38), Vector3(0.02, 0.53, 0.30), pants, -0.12)
+	_add_box_visual("DriverLeftArm", Vector3(0.48, 0.13, 0.14), Vector3(0.13, 0.99, 0.49), clothes, -0.34)
+	_add_box_visual("DriverRightArm", Vector3(0.48, 0.13, 0.14), Vector3(0.13, 0.99, 0.11), clothes, -0.34)
+	_add_sphere_visual("DriverHandLeft", Vector3(0.36, 0.82, 0.49), 0.075, skin)
+	_add_sphere_visual("DriverHandRight", Vector3(0.36, 0.82, 0.11), 0.075, skin)
+	_add_torus_visual("SteeringWheel", Vector3(0.40, 0.83, 0.30), 0.17, 0.205, dark_paint)
+
+	# Keep the original safety collider and all four physical wheel anchors unchanged.
 	var collision := CollisionShape3D.new()
 	var body_shape := BoxShape3D.new()
-	# This collider sits inside the visible chassis footprint and above the
-	# normal wheel contact envelope. It should engage only as an impact safeguard.
 	body_shape.size = Vector3(2.95, 0.46, 1.2)
 	collision.shape = body_shape
 	collision.position = Vector3(0.0, 0.34, 0.0)
 	add_child(collision)
-	var cabin := MeshInstance3D.new()
-	var cabin_mesh: BoxMesh = BoxMesh.new()
-	cabin_mesh.size = Vector3(1.55, 0.82, 1.42)
-	cabin.mesh = cabin_mesh
-	cabin.material_override = paint
-	cabin.position = Vector3(-0.25, 0.88, 0.0)
-	add_child(cabin)
-	var glass: StandardMaterial3D = StandardMaterial3D.new()
-	glass.albedo_color = Color(0.08, 0.18, 0.23)
-	glass.metallic = 0.25
-	glass.roughness = 0.22
-	var fender_material: StandardMaterial3D = StandardMaterial3D.new()
-	fender_material.albedo_color = Color(0.045, 0.05, 0.055)
-	fender_material.roughness = 0.95
-	for side: float in [-1.0, 1.0]:
-		var side_window_mesh: BoxMesh = BoxMesh.new()
-		side_window_mesh.size = Vector3(1.22, 0.48, 0.045)
-		var side_window: MeshInstance3D = MeshInstance3D.new()
-		side_window.mesh = side_window_mesh
-		side_window.material_override = glass
-		side_window.position = Vector3(-0.25, 0.98, side * 0.735)
-		add_child(side_window)
-		var fender_mesh: BoxMesh = BoxMesh.new()
-		fender_mesh.size = Vector3(0.78, 0.16, 0.12)
-		for axle_x: float in [-1.125, 1.125]:
-			var fender: MeshInstance3D = MeshInstance3D.new()
-			fender.mesh = fender_mesh
-			fender.material_override = fender_material
-			fender.position = Vector3(axle_x, -0.12, side * 0.84)
-			add_child(fender)
+
 	var wheel_material := StandardMaterial3D.new()
 	wheel_material.albedo_color = Color(0.055, 0.06, 0.07)
 	wheel_material.roughness = 0.95
@@ -331,11 +363,10 @@ func _build_vehicle() -> void:
 			wheel_mesh.radial_segments = 32
 			wheel.mesh = wheel_mesh
 			wheel.material_override = wheel_material
-			# Keep the cylinder's axle on the vehicle's Z axis. The pivot spins
-			# around that axle without changing the mesh's wheel orientation.
 			wheel.rotation.x = PI / 2.0
 			wheel_pivot.add_child(wheel)
 			wheel_nodes.append(wheel_pivot)
+
 	camera_rig = Node3D.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
@@ -345,3 +376,63 @@ func _build_vehicle() -> void:
 	camera.fov = 58.0
 	camera.current = true
 	camera_rig.add_child(camera)
+
+
+func _add_box_visual(part_name: String, size: Vector3, part_position: Vector3, material: Material, rotation_z: float = 0.0) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.name = part_name
+	part.mesh = mesh
+	part.material_override = material
+	part.position = part_position
+	part.rotation.z = rotation_z
+	add_child(part)
+	return part
+
+
+func _add_sphere_visual(part_name: String, part_position: Vector3, radius: float, material: Material) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 16
+	mesh.rings = 10
+	part.name = part_name
+	part.mesh = mesh
+	part.material_override = material
+	part.position = part_position
+	add_child(part)
+	return part
+
+
+func _add_capsule_visual(part_name: String, part_position: Vector3, radius: float, height: float, material: Material, rotation_z: float = 0.0) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	part.name = part_name
+	part.mesh = mesh
+	part.material_override = material
+	part.position = part_position
+	part.rotation.z = rotation_z
+	add_child(part)
+	return part
+
+
+func _add_torus_visual(part_name: String, part_position: Vector3, inner_radius: float, outer_radius: float, material: Material) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner_radius
+	mesh.outer_radius = outer_radius
+	mesh.rings = 20
+	mesh.ring_segments = 8
+	part.name = part_name
+	part.mesh = mesh
+	part.material_override = material
+	part.position = part_position
+	part.rotation.x = PI / 2.0
+	add_child(part)
+	return part
