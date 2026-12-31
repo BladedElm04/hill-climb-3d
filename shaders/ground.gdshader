@@ -132,6 +132,5 @@ void fragment() {
 		ROUGHNESS = clamp(mix(grass_roughness_value, dirt_roughness_value, dirt_weight), 0.72, 1.0);
 
 		ALBEDO = ground_color;
-		ROUGHNESS = 0.94;
 	}
 }
