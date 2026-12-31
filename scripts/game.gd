@@ -354,13 +354,13 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 	# The final 20% of the approach eases into a horizontal bridge deck.
 	# Short rigid plates approximate a smooth bevel without a square end face.
 	var transition_points: Array[Vector2] = []
-	var sample_fractions: Array[float] = [0.0, 0.6, 0.8, 0.9, 1.0]
+	var sample_fractions: Array[float] = [0.0, 0.5, 0.7, 0.85, 1.0]
 	for sample_fraction in sample_fractions:
 		var sample_y: float = lerpf(y1, y2, sample_fraction)
-		if sample_fraction > 0.8:
-			var taper_progress: float = (sample_fraction - 0.8) / 0.2
+		if sample_fraction > 0.7:
+			var taper_progress: float = (sample_fraction - 0.7) / 0.3
 			var smooth_taper: float = taper_progress * taper_progress * (3.0 - 2.0 * taper_progress)
-			var taper_start_y: float = lerpf(y1, y2, 0.8)
+			var taper_start_y: float = lerpf(y1, y2, 0.7)
 			sample_y = lerpf(taper_start_y, y2, smooth_taper)
 		transition_points.append(Vector2(lerpf(x1, x2, sample_fraction), sample_y))
 
