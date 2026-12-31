@@ -96,7 +96,7 @@ var trail_width_change_countdown: int = 0
 var tire_mark_timer: float = 0.0
 var tire_mark_nodes: Array[MeshInstance3D] = []
 var tire_mark_material: StandardMaterial3D
-var dust_particles: CPUParticles3D
+var dust_particles: Array[CPUParticles3D] = []
 
 
 func _ready() -> void:
@@ -1164,9 +1164,13 @@ func _update_visual_effects(delta: float) -> void:
 			break
 	if wet_contact:
 		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62) if not water_contact else Color(0.20, 0.55, 0.62, 0.62)
-	if is_instance_valid(dust_particles):
-		dust_particles.color = surface_particle_color
-		dust_particles.emitting = vehicle.grounded_wheels > 0 and speed > 2.0
+	for wheel_index in range(2):
+		var particles: CPUParticles3D = dust_particles[wheel_index]
+		var has_contact: bool = vehicle.wheel_normal_load[wheel_index] > 0.5
+		particles.color = surface_particle_color
+		if has_contact:
+			particles.global_position = vehicle.wheel_contact_points[wheel_index] + vehicle.wheel_contact_normals[wheel_index] * 0.08
+		particles.emitting = has_contact and speed > 2.0
 	tire_mark_timer -= delta
 	if tire_mark_timer > 0.0 or speed < 3.0:
 		return
@@ -1312,33 +1316,34 @@ func _create_vehicle() -> void:
 
 
 func _setup_dust_particles() -> void:
-	dust_particles = CPUParticles3D.new()
-	dust_particles.name = "RearWheelDust"
-	dust_particles.amount = 48
-	dust_particles.lifetime = 0.62
-	dust_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	dust_particles.emission_sphere_radius = 0.28
-	dust_particles.direction = Vector3(-1.0, 0.42, 0.0)
-	dust_particles.spread = 34.0
-	dust_particles.initial_velocity_min = 1.0
-	dust_particles.initial_velocity_max = 3.2
-	dust_particles.gravity = Vector3(0.0, -2.2, 0.0)
-	dust_particles.damping_min = 0.8
-	dust_particles.damping_max = 1.8
-	dust_particles.scale_amount_min = 0.45
-	dust_particles.scale_amount_max = 1.25
-	dust_particles.color = Color(0.43, 0.29, 0.17, 0.52)
-	var dust_mesh := SphereMesh.new()
-	dust_mesh.radius = 0.075
-	dust_mesh.height = 0.15
-	dust_mesh.radial_segments = 6
-	dust_mesh.rings = 4
-	dust_particles.mesh = dust_mesh
-	dust_particles.position = Vector3(-1.25, -0.60, 0.0)
-	dust_particles.local_coords = false
-	dust_particles.emitting = false
-	vehicle.add_child(dust_particles)
-
+	for wheel_index in range(2):
+		var particles := CPUParticles3D.new()
+		particles.name = "RearWheelDust%d" % wheel_index
+		particles.amount = 48
+		particles.lifetime = 0.62
+		particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		particles.emission_sphere_radius = 0.28
+		particles.direction = Vector3(-1.0, 0.42, 0.0)
+		particles.spread = 34.0
+		particles.initial_velocity_min = 1.0
+		particles.initial_velocity_max = 3.2
+		particles.gravity = Vector3(0.0, -2.2, 0.0)
+		particles.damping_min = 0.8
+		particles.damping_max = 1.8
+		particles.scale_amount_min = 0.45
+		particles.scale_amount_max = 1.25
+		particles.color = Color(0.43, 0.29, 0.17, 0.52)
+		var dust_mesh := SphereMesh.new()
+		dust_mesh.radius = 0.075
+		dust_mesh.height = 0.15
+		dust_mesh.radial_segments = 6
+		dust_mesh.rings = 4
+		particles.mesh = dust_mesh
+		particles.position = Vector3(-1.125, -0.60, -0.68 if wheel_index == 0 else 0.68)
+		particles.local_coords = false
+		particles.emitting = false
+		vehicle.add_child(particles)
+		dust_particles.append(particles)
 
 func _apply_upgrades() -> void:
 	if not is_instance_valid(vehicle):
