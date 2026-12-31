@@ -5,7 +5,9 @@ signal died(reason: String)
 const WHEEL_RADIUS := 0.48
 const SUSPENSION_REST_LENGTH: float = 0.62
 const SUSPENSION_MAX_LENGTH: float = 1.22
+const SUSPENSION_MIN_LENGTH: float = 0.28
 const MAX_VISUAL_DROOP: float = 0.92
+const WHEEL_VISUAL_FOLLOW: float = 9.0
 const MIN_SPRING_STIFFNESS: float = 34.0
 const MAX_SPRING_STIFFNESS: float = 62.0
 const MIN_SPRING_DAMPING: float = 1.4
@@ -43,7 +45,11 @@ func _ready() -> void:
 	linear_damp = 0.08
 	angular_damp = 0.45
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(-0.08, 0.08, 0.0)
+	center_of_mass = Vector3(-0.18, 0.22, 0.0)
+	# The chassis is supported by the four suspension probes, not by a box
+	# collider scraping across every terrain segment. Raycasts still query layer 1.
+	collision_layer = 2
+	collision_mask = 0
 	continuous_cd = true
 	can_sleep = false
 	axis_lock_linear_z = true
@@ -82,7 +88,7 @@ func _physics_process(delta: float) -> void:
 			var contact_offset: Vector3 = wheel_contact_points[i] - global_position
 			var contact_velocity: Vector3 = linear_velocity + angular_velocity.cross(contact_offset)
 			var longitudinal_speed: float = contact_velocity.dot(wheel_forward)
-			var grip: float = 1.05 + float(tire_level) * 0.14
+			var grip: float = 0.82 + float(tire_level) * 0.16
 			var traction_limit: float = normal_load * grip
 			var requested_force: float = 0.0
 			if is_driven_wheel:
@@ -176,23 +182,27 @@ func _apply_suspension(delta: float) -> int:
 			wheel_nodes[i].position = wheel_nodes[i].position.lerp(droop_target, visual_follow)
 			continue
 		var distance: float = ray_start.distance_to(hit.position)
-		var compression: float = SUSPENSION_REST_LENGTH - distance
+		var suspension_length: float = clampf(distance, SUSPENSION_MIN_LENGTH, SUSPENSION_MAX_LENGTH)
+		var compression: float = SUSPENSION_REST_LENGTH - suspension_length
 		var normal: Vector3 = hit.normal.normalized()
 		var contact_point: Vector3 = hit.position + normal * WHEEL_RADIUS
 		var offset: Vector3 = contact_point - global_position
 		var point_velocity: Vector3 = linear_velocity + angular_velocity.cross(offset)
-		# Suspension is compression-only: it must not pull the chassis toward
-		# the terrain when a wheel is extending over a crest or during takeoff.
+		# The chassis receives spring support at the suspension anchor. The
+		# visual wheel can extend toward the ground, but the spring never pulls
+		# the chassis down when the wheel unloads or leaves a crest.
 		var spring_force: float = clampf(compression * spring_strength - point_velocity.dot(normal) * damping, 0.0, 85.0)
 		if spring_force > 0.5:
-			apply_force(normal * spring_force, offset)
+			var anchor_offset: Vector3 = ray_start - global_position
+			apply_force(normal * spring_force, anchor_offset)
 			wheel_normal_load[i] = spring_force
 			wheel_contact_points[i] = contact_point
 			wheel_contact_normals[i] = normal
 			contacts += 1
 			normal_sum += normal
-		var target_position: Vector3 = to_local(contact_point)
-		var visual_follow: float = minf(delta * 18.0, 1.0)
+		var wheel_center: Vector3 = hit.position + normal * WHEEL_RADIUS
+		var target_position: Vector3 = to_local(wheel_center)
+		var visual_follow: float = minf(delta * WHEEL_VISUAL_FOLLOW, 1.0)
 		wheel_nodes[i].position = wheel_nodes[i].position.lerp(target_position, visual_follow)
 	if contacts > 0:
 		last_ground_normal = (normal_sum / float(contacts)).normalized()
