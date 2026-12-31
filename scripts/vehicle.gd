@@ -18,6 +18,8 @@ const MAX_SPRING_STIFFNESS: float = 62.0
 const MIN_SPRING_DAMPING: float = 1.4
 const MAX_SPRING_DAMPING: float = 3.2
 const WHEEL_INERTIA: float = 0.32
+const AIR_PITCH_TORQUE: float = 4.4
+const AIR_PITCH_DAMPING: float = 1.15
 
 var wheel_nodes: Array[Node3D] = []
 var wheel_anchors: Array[Vector3] = []
@@ -42,6 +44,8 @@ var was_grounded: bool = false
 var engine_rpm: float = 900.0
 var turbo_charge: float = 0.0
 var turbo_active: bool = false
+var surface_drag: float = 0.0
+var surface_grip_multiplier: float = 1.0
 
 
 func _ready() -> void:
@@ -97,7 +101,7 @@ func _physics_process(delta: float) -> void:
 			var contact_offset: Vector3 = wheel_contact_points[i] - global_position
 			var contact_velocity: Vector3 = linear_velocity + angular_velocity.cross(contact_offset)
 			var longitudinal_speed: float = contact_velocity.dot(wheel_forward)
-			var grip: float = 0.82 + float(tire_level) * 0.16
+			var grip: float = (0.82 + float(tire_level) * 0.16) * surface_grip_multiplier
 			var traction_limit: float = normal_load * grip
 			var requested_force: float = 0.0
 			if is_driven_wheel:
@@ -137,12 +141,16 @@ func _physics_process(delta: float) -> void:
 		if turbo_charge <= 0.0:
 			turbo_active = false
 
-	# Air controls change pitch; on the ground, brake input drives the vehicle in reverse.
+	# Air controls change pitch more gradually; on the ground, brake input drives reverse.
 	if not grounded:
-		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * 7.0 - angular_velocity.z * 0.8))
+		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * AIR_PITCH_TORQUE - angular_velocity.z * AIR_PITCH_DAMPING))
 	else:
 		# Keep only light rotational damping so suspension and landings can rock the chassis.
 		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 0.75))
+		if surface_drag > 0.0:
+			var surface_forward_speed: float = linear_velocity.dot(forward)
+			if absf(surface_forward_speed) > 0.1:
+				apply_central_force(-forward * signf(surface_forward_speed) * surface_drag)
 	angular_velocity.z = clampf(angular_velocity.z, -5.5, 5.5)
 
 	for i in range(wheel_nodes.size()):
