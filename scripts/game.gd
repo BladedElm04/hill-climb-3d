@@ -47,7 +47,7 @@ var garage_panel: PanelContainer
 var menu_panel: PanelContainer
 var segment_material: StandardMaterial3D
 var terrain_materials: Array[ShaderMaterial] = []
-var terrain_side_material: StandardMaterial3D
+var terrain_side_material: ShaderMaterial
 var grass_tuft_materials: Array[StandardMaterial3D] = []
 var tree_trunk_materials: Array[StandardMaterial3D] = []
 var tree_leaf_materials: Array[StandardMaterial3D] = []
