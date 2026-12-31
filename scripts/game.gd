@@ -554,7 +554,8 @@ func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> 
 		parent.add_child(tuft_root)
 		for blade_index: int in range(3):
 			var blade: MeshInstance3D = MeshInstance3D.new()
-			var blade_mesh: ConeMesh = ConeMesh.new()
+			var blade_mesh: CylinderMesh = CylinderMesh.new()
+			blade_mesh.top_radius = 0.0
 			blade_mesh.bottom_radius = rng.randf_range(0.07, 0.12)
 			blade_mesh.height = rng.randf_range(0.35, 0.7)
 			blade_mesh.radial_segments = 4
@@ -584,7 +585,8 @@ func _create_background_tree(world_position: Vector3, tree_scale: float) -> void
 	tree_root.add_child(trunk)
 
 	for tier: int in range(3):
-		var canopy_mesh: ConeMesh = ConeMesh.new()
+		var canopy_mesh: CylinderMesh = CylinderMesh.new()
+		canopy_mesh.top_radius = 0.0
 		canopy_mesh.bottom_radius = 1.35 - float(tier) * 0.25
 		canopy_mesh.height = 2.4
 		canopy_mesh.radial_segments = 7
