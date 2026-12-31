@@ -2,6 +2,7 @@ extends Node3D
 
 const VehicleScript = preload("res://scripts/vehicle.gd")
 const PickupScript = preload("res://scripts/pickup.gd")
+const GroundShader = preload("res://shaders/ground.gdshader")
 const SEGMENT_LENGTH := 10.0
 const GENERATE_AHEAD := 115.0
 const KEEP_BEHIND := 500.0
@@ -32,10 +33,13 @@ var game_over_panel: PanelContainer
 var garage_panel: PanelContainer
 var menu_panel: PanelContainer
 var segment_material: StandardMaterial3D
-var terrain_materials: Array[StandardMaterial3D] = []
-var grass_tuft_material: StandardMaterial3D
-var tree_trunk_material: StandardMaterial3D
-var tree_leaf_material: StandardMaterial3D
+var terrain_materials: Array[ShaderMaterial] = []
+var grass_tuft_materials: Array[StandardMaterial3D] = []
+var tree_trunk_materials: Array[StandardMaterial3D] = []
+var tree_leaf_materials: Array[StandardMaterial3D] = []
+var dirt_ground_texture: ImageTexture
+var grass_ground_texture: ImageTexture
+var ground_normal_texture: ImageTexture
 var rng := RandomNumberGenerator.new()
 var next_x := -20.0
 var terrain_y := 0.0
@@ -83,20 +87,28 @@ func _ready() -> void:
 	segment_material.uv1_triplanar = true
 	segment_material.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	segment_material.roughness = 1.0
-	# The road stays wide enough for both axles, while its edges vary gently.
-	# Each material uses a high-resolution albedo and generated normal map.
+	var ground_textures: Array[ImageTexture] = _build_ground_textures()
+	dirt_ground_texture = ground_textures[0]
+	grass_ground_texture = ground_textures[1]
+	ground_normal_texture = ground_textures[2]
 	for width_index: int in range(6):
 		var trail_width: float = 6.5 + float(width_index) * 0.5
 		terrain_materials.append(_build_terrain_material(trail_width))
-	grass_tuft_material = StandardMaterial3D.new()
-	grass_tuft_material.albedo_color = Color(0.25, 0.36, 0.16)
-	grass_tuft_material.roughness = 1.0
-	tree_trunk_material = StandardMaterial3D.new()
-	tree_trunk_material.albedo_color = Color(0.22, 0.16, 0.11)
-	tree_trunk_material.roughness = 1.0
-	tree_leaf_material = StandardMaterial3D.new()
-	tree_leaf_material.albedo_color = Color(0.19, 0.27, 0.15)
-	tree_leaf_material.roughness = 1.0
+	for grass_color: Color in [Color(0.23, 0.32, 0.16), Color(0.26, 0.33, 0.17), Color(0.21, 0.29, 0.15)]:
+		var grass_material := StandardMaterial3D.new()
+		grass_material.albedo_color = grass_color
+		grass_material.roughness = 1.0
+		grass_tuft_materials.append(grass_material)
+	for trunk_color: Color in [Color(0.24, 0.18, 0.13), Color(0.29, 0.21, 0.14)]:
+		var trunk_material := StandardMaterial3D.new()
+		trunk_material.albedo_color = trunk_color
+		trunk_material.roughness = 1.0
+		tree_trunk_materials.append(trunk_material)
+	for leaf_color: Color in [Color(0.19, 0.28, 0.16), Color(0.23, 0.30, 0.17), Color(0.17, 0.25, 0.15), Color(0.26, 0.31, 0.18)]:
+		var leaf_material := StandardMaterial3D.new()
+		leaf_material.albedo_color = leaf_color
+		leaf_material.roughness = 1.0
+		tree_leaf_materials.append(leaf_material)
 	mud_material = StandardMaterial3D.new()
 	mud_material.albedo_color = Color(0.19, 0.12, 0.07)
 	mud_material.roughness = 1.0
@@ -372,6 +384,9 @@ func _setup_environment() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.72, 0.79, 0.9)
 	environment.ambient_light_energy = 0.7
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.69, 0.77, 0.81)
+	environment.fog_density = 0.0015
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = environment
 	add_child(world)
@@ -486,13 +501,14 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	segment.position = Vector3(midpoint.x, midpoint.y - 0.25, 0.0)
 	segment.rotation.z = atan2(y2 - y1, x2 - x1)
 	terrain_root.add_child(segment)
-	var length := Vector2(x2 - x1, y2 - y1).length() + 0.5
+	var surface_length := Vector2(x2 - x1, y2 - y1).length()
+	var length: float = surface_length + 0.5
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(length, 0.6, 12.0)
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
-	# One texture covers the entire terrain slab: dirt in the middle, grass at
-	# both sides, with irregular blended edges and no overlapping surfaces.
+	# The box remains the exact collision/render slab; this thin top surface
+	# provides continuous world-scale UVs without changing gameplay geometry.
 	if trail_width_change_countdown <= 0:
 		trail_width_target = rng.randf_range(6.5, 9.0)
 		trail_width_change_countdown = rng.randi_range(3, 7)
@@ -501,6 +517,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	var terrain_material_index: int = clampi(roundi((trail_width_current - 6.5) / 0.5), 0, terrain_materials.size() - 1)
 	visual.material_override = terrain_materials[terrain_material_index]
 	segment.add_child(visual)
+	_create_track_surface(segment, surface_length, midpoint.x, atan2(y2 - y1, x2 - x1), trail_width_current)
 
 	# Sparse grass tufts grow along the outer shoulders, away from the wheels.
 	for side: float in [-1.0, 1.0]:
@@ -523,7 +540,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		rail_collision.shape = rail_shape
 		rail.add_child(rail_collision)
 
-	# Repeating low-poly trees sit behind the playable lane, like classic racers.
+	# Trees vary in scale, foliage color and canopy spacing along the route.
 	if int(roundi(x1 / SEGMENT_LENGTH)) % 3 == 0:
 		var tree_x: float = (x1 + x2) * 0.5
 		var tree_y: float = (y1 + y2) * 0.5 - 0.1
@@ -554,70 +571,105 @@ func _build_dirt_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-func _build_terrain_material(trail_width: float) -> StandardMaterial3D:
-	const texture_width: int = 1024
-	const texture_height: int = 512
-	var albedo_image: Image = Image.create(texture_width, texture_height, false, Image.FORMAT_RGBA8)
+func _build_ground_textures() -> Array[ImageTexture]:
+	const texture_size: int = 128
+	var dirt_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
+	var grass_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var heights: PackedFloat32Array = PackedFloat32Array()
-	heights.resize(texture_width * texture_height)
-	var texture_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	texture_rng.seed = 194725 + int(roundi(trail_width * 100.0))
-	var half_trail: float = trail_width / 24.0
-	for x: int in range(texture_width):
-		var center_offset: float = texture_rng.randf_range(-0.004, 0.004)
-		var edge_variation: float = texture_rng.randf_range(-0.008, 0.008)
-		for y: int in range(texture_height):
-			var lateral: float = (float(y) / float(texture_height - 1)) - 0.5
-			var distance_from_center: float = absf(lateral - center_offset)
-			var local_half_trail: float = half_trail + edge_variation
-			var blend: float = smoothstep(local_half_trail - 0.012, local_half_trail + 0.018, distance_from_center)
-			var fine_noise: float = texture_rng.randf()
-			var coarse_noise: float = texture_rng.randf()
-			var dirt_variation: float = texture_rng.randf_range(-0.045, 0.045)
-			var grass_variation: float = texture_rng.randf_range(-0.035, 0.035)
-			var dirt_color: Color = Color(0.34, 0.255, 0.18)
-			var grass_color: Color = Color(0.19, 0.255, 0.13)
-			if fine_noise > 0.988:
-				dirt_color = Color(0.17, 0.13, 0.095)
-			elif fine_noise < 0.018:
-				dirt_color = Color(0.46, 0.36, 0.26)
-			if coarse_noise > 0.94:
-				dirt_color = dirt_color.darkened(0.12)
-			elif coarse_noise < 0.06:
-				dirt_color = dirt_color.lightened(0.10)
-			dirt_color = Color(
-				clampf(dirt_color.r + dirt_variation, 0.0, 1.0),
-				clampf(dirt_color.g + dirt_variation, 0.0, 1.0),
-				clampf(dirt_color.b + dirt_variation, 0.0, 1.0)
-			)
-			grass_color = Color(
-				clampf(grass_color.r + grass_variation, 0.0, 1.0),
-				clampf(grass_color.g + grass_variation, 0.0, 1.0),
-				clampf(grass_color.b + grass_variation * 0.7, 0.0, 1.0)
-			)
-			albedo_image.set_pixel(x, y, dirt_color.lerp(grass_color, blend))
-			var height_noise: float = (fine_noise - 0.5) * 0.012
-			var gravel_shape: float = (coarse_noise - 0.5) * (0.018 if blend < 0.5 else 0.006)
-			heights[x * texture_height + y] = height_noise + gravel_shape
-	var normal_image: Image = Image.create(texture_width, texture_height, false, Image.FORMAT_RGBA8)
-	for x: int in range(texture_width):
-		var left_x: int = maxi(x - 1, 0)
-		var right_x: int = mini(x + 1, texture_width - 1)
-		for y: int in range(texture_height):
-			var down_y: int = maxi(y - 1, 0)
-			var up_y: int = mini(y + 1, texture_height - 1)
-			var dx: float = (heights[right_x * texture_height + y] - heights[left_x * texture_height + y]) * 18.0
-			var dy: float = (heights[x * texture_height + up_y] - heights[x * texture_height + down_y]) * 18.0
+	heights.resize(texture_size * texture_size)
+	var texture_rng := RandomNumberGenerator.new()
+	texture_rng.seed = 194725
+	var noise_grids: Array[PackedFloat32Array] = []
+	for frequency: int in [12, 40, 64]:
+		var noise_grid := PackedFloat32Array()
+		noise_grid.resize(frequency * frequency)
+		for cell_index: int in range(noise_grid.size()):
+			noise_grid[cell_index] = texture_rng.randf_range(-1.0, 1.0)
+		noise_grids.append(noise_grid)
+	for y: int in range(texture_size):
+		for x: int in range(texture_size):
+			var u: float = float(x) / texture_size
+			var v: float = float(y) / texture_size
+			var coarse: float = _sample_periodic_noise(u, v, 12, noise_grids[0])
+			var fine: float = _sample_periodic_noise(u, v, 40, noise_grids[1])
+			var grit: float = _sample_periodic_noise(u, v, 64, noise_grids[2])
+			var dirt_variation: float = coarse * 0.07 + fine * 0.045 + grit * 0.025
+			var grass_variation: float = coarse * 0.075 + fine * 0.04
+			dirt_image.set_pixel(x, y, Color(0.32 + dirt_variation, 0.245 + dirt_variation * 0.78, 0.17 + dirt_variation * 0.52))
+			grass_image.set_pixel(x, y, Color(0.23 + grass_variation * 0.65, 0.30 + grass_variation, 0.16 + grass_variation * 0.4))
+			heights[x + y * texture_size] = coarse * 0.014 + fine * 0.007 + grit * 0.003
+	var normal_image: Image = Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
+	for y: int in range(texture_size):
+		for x: int in range(texture_size):
+			var left_x: int = posmod(x - 1, texture_size)
+			var right_x: int = posmod(x + 1, texture_size)
+			var down_y: int = posmod(y - 1, texture_size)
+			var up_y: int = posmod(y + 1, texture_size)
+			var dx: float = (heights[right_x + y * texture_size] - heights[left_x + y * texture_size]) * 34.0
+			var dy: float = (heights[x + up_y * texture_size] - heights[x + down_y * texture_size]) * 34.0
 			var normal: Vector3 = Vector3(-dx, -dy, 1.0).normalized()
 			normal_image.set_pixel(x, y, Color(normal.x * 0.5 + 0.5, normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5, 1.0))
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_texture = ImageTexture.create_from_image(albedo_image)
-	material.normal_enabled = true
-	material.normal_texture = ImageTexture.create_from_image(normal_image)
-	material.normal_scale = 0.55
-	material.roughness = 1.0
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	dirt_image.generate_mipmaps()
+	grass_image.generate_mipmaps()
+	normal_image.generate_mipmaps()
+	return [
+		ImageTexture.create_from_image(dirt_image),
+		ImageTexture.create_from_image(grass_image),
+		ImageTexture.create_from_image(normal_image)
+	]
+
+
+func _sample_periodic_noise(u: float, v: float, frequency: int, grid: PackedFloat32Array) -> float:
+	var grid_x: float = u * frequency
+	var grid_y: float = v * frequency
+	var cell_x: int = floori(grid_x)
+	var cell_y: int = floori(grid_y)
+	var blend_x: float = grid_x - float(cell_x)
+	var blend_y: float = grid_y - float(cell_y)
+	blend_x = blend_x * blend_x * (3.0 - 2.0 * blend_x)
+	blend_y = blend_y * blend_y * (3.0 - 2.0 * blend_y)
+	var next_x: int = posmod(cell_x + 1, frequency)
+	var next_y: int = posmod(cell_y + 1, frequency)
+	var top: float = lerpf(grid[cell_x + cell_y * frequency], grid[next_x + cell_y * frequency], blend_x)
+	var bottom: float = lerpf(grid[cell_x + next_y * frequency], grid[next_x + next_y * frequency], blend_x)
+	return lerpf(top, bottom, blend_y)
+
+
+func _build_terrain_material(trail_width: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = GroundShader
+	material.set_shader_parameter("dirt_albedo", dirt_ground_texture)
+	material.set_shader_parameter("grass_albedo", grass_ground_texture)
+	material.set_shader_parameter("ground_normal", ground_normal_texture)
+	material.set_shader_parameter("trail_width", trail_width)
+	material.set_shader_parameter("texture_scale", 0.48)
+	material.set_shader_parameter("normal_strength", 0.7)
 	return material
+
+
+func _create_track_surface(parent: Node3D, segment_length: float, center_x: float, slope: float, trail_width: float) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half_length: float = segment_length * 0.5
+	var texture_start_x: float = center_x - half_length * cos(slope)
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -6.0), Vector2(texture_start_x, 6.0))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, 6.0), Vector2(texture_start_x, -6.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, 6.0), Vector2(texture_start_x + segment_length * cos(slope), -6.0))
+	_add_ground_vertex(surface, Vector3(-half_length, 0.306, -6.0), Vector2(texture_start_x, 6.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, 6.0), Vector2(texture_start_x + segment_length * cos(slope), -6.0))
+	_add_ground_vertex(surface, Vector3(half_length, 0.306, -6.0), Vector2(texture_start_x + segment_length * cos(slope), 6.0))
+	surface.generate_tangents()
+	var surface_instance := MeshInstance3D.new()
+	surface_instance.name = "GroundSurface"
+	surface_instance.mesh = surface.commit()
+	surface_instance.material_override = terrain_materials[clampi(roundi((trail_width - 6.5) / 0.5), 0, terrain_materials.size() - 1)]
+	parent.add_child(surface_instance)
+
+
+func _add_ground_vertex(surface: SurfaceTool, position: Vector3, uv: Vector2) -> void:
+	surface.set_normal(Vector3.UP)
+	surface.set_uv(uv)
+	surface.add_vertex(position)
 
 
 func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
@@ -634,7 +686,7 @@ func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> 
 			blade_mesh.height = rng.randf_range(0.35, 0.7)
 			blade_mesh.radial_segments = 4
 			blade.mesh = blade_mesh
-			blade.material_override = grass_tuft_material
+			blade.material_override = grass_tuft_materials[rng.randi_range(0, grass_tuft_materials.size() - 1)]
 			blade.position = Vector3(rng.randf_range(-0.16, 0.16), blade_mesh.height * 0.42, rng.randf_range(-0.13, 0.13))
 			blade.rotation.z = rng.randf_range(-0.28, 0.28)
 			tuft_root.add_child(blade)
@@ -645,6 +697,7 @@ func _create_background_tree(world_position: Vector3, tree_scale: float) -> void
 	tree_root.name = "BackgroundTree"
 	tree_root.position = world_position
 	tree_root.scale = Vector3.ONE * tree_scale
+	tree_root.rotation.y = rng.randf_range(-PI, PI)
 	terrain_root.add_child(tree_root)
 
 	var trunk_mesh: CylinderMesh = CylinderMesh.new()
@@ -654,7 +707,7 @@ func _create_background_tree(world_position: Vector3, tree_scale: float) -> void
 	trunk_mesh.radial_segments = 10
 	var trunk: MeshInstance3D = MeshInstance3D.new()
 	trunk.mesh = trunk_mesh
-	trunk.material_override = tree_trunk_material
+	trunk.material_override = tree_trunk_materials[rng.randi_range(0, tree_trunk_materials.size() - 1)]
 	trunk.position.y = 1.35
 	tree_root.add_child(trunk)
 
@@ -667,9 +720,9 @@ func _create_background_tree(world_position: Vector3, tree_scale: float) -> void
 		canopy_mesh.rings = 10
 		var canopy: MeshInstance3D = MeshInstance3D.new()
 		canopy.mesh = canopy_mesh
-		canopy.material_override = tree_leaf_material
+		canopy.material_override = tree_leaf_materials[rng.randi_range(0, tree_leaf_materials.size() - 1)]
 		canopy.scale = Vector3(1.0 - float(tier) * 0.12, 1.0 + float(tier) * 0.04, 0.9)
-		canopy.position = Vector3(0.0, 2.35 + float(tier) * 0.48, 0.0)
+		canopy.position = Vector3(rng.randf_range(-0.16, 0.16), 2.35 + float(tier) * rng.randf_range(0.38, 0.55), rng.randf_range(-0.14, 0.14))
 		tree_root.add_child(canopy)
 
 
