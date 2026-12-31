@@ -989,53 +989,68 @@ func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) 
 
 
 func _create_distant_mountain_range(world_position: Vector3, width: float, height: float, depth: float, mountain_color: Color) -> void:
-	# A wide geological base gives the ridge a grounded silhouette instead of
-	# leaving a thin row of hills floating against the sky.
-	var base_mesh := BoxMesh.new()
-	base_mesh.size = Vector3(width * 1.04, height * 0.38, depth * 1.04)
+	# Build a real foothill mass first. Its sides slope outward toward the valley,
+	# so the ridge cannot read as a floating strip of waves.
+	var base_vertices: Array[Vector3] = [
+		Vector3(-width * 0.43, height * 0.18, -depth * 0.48),
+		Vector3(width * 0.43, height * 0.18, -depth * 0.48),
+		Vector3(width * 0.43, height * 0.18, depth * 0.48),
+		Vector3(-width * 0.43, height * 0.18, depth * 0.48),
+		Vector3(-width * 0.58, -height * 0.42, -depth * 0.62),
+		Vector3(width * 0.58, -height * 0.42, -depth * 0.62),
+		Vector3(width * 0.58, -height * 0.42, depth * 0.62),
+		Vector3(-width * 0.58, -height * 0.42, depth * 0.62)
+	]
+	var base_surface := SurfaceTool.new()
+	base_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for vertex_index in [0, 1, 2, 0, 2, 3, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 4, 7, 6, 4, 6, 5]:
+		base_surface.add_vertex(base_vertices[vertex_index])
+	base_surface.generate_normals()
 	var base := MeshInstance3D.new()
-	base.name = "MountainRockyBase"
-	base.mesh = base_mesh
-	base.position = world_position + Vector3(0.0, -height * 0.19, 0.0)
+	base.name = "MountainFoothillMass"
+	base.mesh = base_surface.commit()
+	base.position = world_position
 	var base_material := StandardMaterial3D.new()
-	base_material.albedo_color = mountain_color.darkened(0.18)
+	base_material.albedo_color = mountain_color.darkened(0.22)
 	base_material.roughness = 1.0
+	base_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	base.material_override = base_material
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	terrain_root.add_child(base)
 
-	# Overlapping broad ridges and secondary shoulders make a continuous,
-	# eroded mountain profile rather than evenly spaced sinusoidal waves.
+	# Broad foothills create the mountain's lower body; irregular peaks rise
+	# from that continuous mass instead of sitting on a flat horizon line.
 	var peak_centers: Array[float] = []
 	var peak_heights: Array[float] = []
 	var peak_widths: Array[float] = []
-	var peak_count: int = rng.randi_range(5, 8)
+	var peak_count: int = rng.randi_range(4, 7)
 	for peak_index in range(peak_count):
-		peak_centers.append(lerpf(-0.43, 0.43, float(peak_index) / float(maxi(peak_count - 1, 1))) + rng.randf_range(-0.075, 0.075))
-		peak_heights.append(rng.randf_range(0.48, 1.0))
-		peak_widths.append(rng.randf_range(0.10, 0.22))
-	var x_steps: int = 72
-	var depth_steps: int = 8
+		peak_centers.append(lerpf(-0.40, 0.40, float(peak_index) / float(maxi(peak_count - 1, 1))) + rng.randf_range(-0.085, 0.085))
+		peak_heights.append(rng.randf_range(0.52, 1.0))
+		peak_widths.append(rng.randf_range(0.12, 0.25))
+	var x_steps: int = 84
+	var depth_steps: int = 10
 	var vertices: Array[Vector3] = []
 	var colors: Array[Color] = []
 	for depth_index in range(depth_steps + 1):
 		var depth_t: float = float(depth_index) / float(depth_steps)
 		var z: float = lerpf(depth * 0.5, -depth * 0.5, depth_t)
+		var depth_profile: float = 0.82 + sin(depth_t * PI) * 0.18
 		for x_index in range(x_steps + 1):
 			var x_t: float = float(x_index) / float(x_steps)
 			var normalized_x: float = x_t - 0.5
-			var ridge_height: float = 0.055
+			var foothill_profile: float = 0.16 + pow(maxf(sin(x_t * PI), 0.0), 0.62) * 0.20
+			var ridge_height: float = foothill_profile
 			for peak_index in range(peak_count):
 				var distance_to_peak: float = (normalized_x - peak_centers[peak_index]) / peak_widths[peak_index]
-				var peak_shape: float = exp(-distance_to_peak * distance_to_peak * 1.45)
-				ridge_height += peak_shape * peak_heights[peak_index] * 0.72
-			var shoulder_noise: float = sin(normalized_x * 19.0 + float(depth_index) * 0.31) * 0.035
-			shoulder_noise += sin(normalized_x * 47.0 + float(depth_index) * 0.73) * 0.012
-			var depth_profile: float = 0.92 + sin(depth_t * PI) * 0.08
-			var y: float = height * clampf((ridge_height + shoulder_noise) * depth_profile, 0.035, 1.12)
+				var peak_shape: float = exp(-distance_to_peak * distance_to_peak * 1.35)
+				ridge_height += peak_shape * peak_heights[peak_index] * 0.68
+			var erosion: float = sin(normalized_x * 17.0 + float(depth_index) * 0.29) * 0.025
+			erosion += sin(normalized_x * 39.0 + float(depth_index) * 0.67) * 0.010
+			var y: float = height * maxf(0.16, (ridge_height + erosion) * depth_profile)
 			vertices.append(Vector3((x_t - 0.5) * width, y, z))
 			var height_tint: float = clampf(y / maxf(height, 0.001), 0.0, 1.0)
-			var shade: float = 0.82 + height_tint * 0.20 + sin(x_t * 13.0 + depth_t * 4.0) * 0.025
+			var shade: float = 0.76 + height_tint * 0.25 + sin(x_t * 11.0 + depth_t * 3.0) * 0.025
 			colors.append(Color(mountain_color.r * shade, mountain_color.g * shade, mountain_color.b * shade))
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1062,18 +1077,19 @@ func _create_distant_mountain_range(world_position: Vector3, width: float, heigh
 	mountain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	terrain_root.add_child(mountain)
 
-	# A broken tree line and low shrubs follow the foot of each range.
-	# Their spacing and scale vary so the vegetation reads as a forest edge.
-	var vegetation_count: int = int(clampf(width / 8.0, 12.0, 22.0))
+	# Plant trees and shrubs on the lower third of the actual foothill mass.
+	# Their roots sit well below the ridge origin, not halfway up the mountain.
+	var vegetation_count: int = int(clampf(width / 5.5, 16.0, 28.0))
 	for vegetation_index in range(vegetation_count):
 		var progress: float = (float(vegetation_index) + rng.randf_range(0.12, 0.88)) / float(vegetation_count)
-		var tree_x: float = world_position.x + (progress - 0.5) * width * 0.92
-		var tree_y: float = world_position.y + rng.randf_range(0.25, 1.15)
-		var tree_z: float = world_position.z + depth * rng.randf_range(0.34, 0.48)
-		if rng.randf() < 0.72:
-			_create_background_tree(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.65, 1.45))
+		var tree_x: float = world_position.x + (progress - 0.5) * width * 0.94
+		var local_profile: float = 0.16 + pow(maxf(sin(progress * PI), 0.0), 0.62) * 0.20
+		var tree_y: float = world_position.y + height * (local_profile * 0.42 - 0.25)
+		var tree_z: float = world_position.z + depth * rng.randf_range(0.32, 0.47)
+		if rng.randf() < 0.68:
+			_create_background_tree(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.72, 1.45))
 		else:
-			_create_background_bush(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.7, 1.35))
+			_create_background_bush(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.75, 1.45))
 
 func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float) -> void:
 	# Decorative geometry only: no collision, no effect on vehicle handling.
