@@ -182,14 +182,18 @@ func _update_soft_bridges(delta: float) -> void:
 					continue
 				var wheel_x: float = vehicle.wheel_contact_points[wheel_index].x
 				var distance_from_wheel: float = absf(wheel_x - plank_x)
-				var wheel_load_factor: float = clampf(wheel_load / 45.0, 0.0, 1.0)
-				var wheel_influence: float = 0.38 * wheel_load_factor * exp(-pow(distance_from_wheel / 2.7, 2.0))
+				# The vehicle is intentionally lightweight (1.4 mass units), so its
+				# suspension loads are single-digit values in normal driving.
+				# Normalize against a realistic per-wheel load, not 45 N.
+				var wheel_load_factor: float = clampf(wheel_load / 5.0, 0.0, 1.0)
+				var wheel_influence: float = 0.62 * wheel_load_factor * exp(-pow(distance_from_wheel / 2.5, 2.0))
 				target_displacement += wheel_influence
-			target_displacement = clampf(target_displacement, 0.0, 0.78)
-		# A broad load profile lets several neighboring boards descend together.
-		var spring_acceleration: float = (target_displacement - displacement) * 12.0 - spring_velocity * 4.2
+			target_displacement = clampf(target_displacement, 0.0, 0.68)
+		# Faster spring response makes the deck visibly follow the load while
+		# retaining enough damping to avoid abrupt collision teleports.
+		var spring_acceleration: float = (target_displacement - displacement) * 18.0 - spring_velocity * 5.0
 		spring_velocity += spring_acceleration * delta
-		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.78)
+		displacement = clampf(displacement + spring_velocity * delta, 0.0, 0.68)
 		plank.position.y = base_y - displacement
 		plank_data["displacement"] = displacement
 		plank_data["velocity"] = spring_velocity
