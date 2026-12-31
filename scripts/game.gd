@@ -986,33 +986,49 @@ func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) 
 
 
 func _create_distant_mountain_range(world_position: Vector3, width: float, height: float, depth: float, mountain_color: Color) -> void:
-	# Faceted triangular ridgelines read as a distant mountain range, not rounded primitive hills.
+	# A dense heightfield creates continuous, eroded-looking ridgelines instead of isolated triangular peaks.
+	var peak_centers: Array[float] = []
+	var peak_heights: Array[float] = []
+	var peak_widths: Array[float] = []
+	var peak_count: int = rng.randi_range(5, 8)
+	for peak_index in range(peak_count):
+		peak_centers.append(lerpf(-0.43, 0.43, float(peak_index) / float(maxi(peak_count - 1, 1))) + rng.randf_range(-0.075, 0.075))
+		peak_heights.append(rng.randf_range(0.48, 1.0))
+		peak_widths.append(rng.randf_range(0.10, 0.22))
+	var x_steps: int = 72
+	var depth_steps: int = 8
+	var vertices: Array[Vector3] = []
+	var colors: Array[Color] = []
+	for depth_index in range(depth_steps + 1):
+		var depth_t: float = float(depth_index) / float(depth_steps)
+		var z: float = lerpf(depth * 0.5, -depth * 0.5, depth_t)
+		for x_index in range(x_steps + 1):
+			var x_t: float = float(x_index) / float(x_steps)
+			var normalized_x: float = x_t - 0.5
+			var ridge_height: float = 0.055
+			for peak_index in range(peak_count):
+				var distance_to_peak: float = (normalized_x - peak_centers[peak_index]) / peak_widths[peak_index]
+				var peak_shape: float = exp(-distance_to_peak * distance_to_peak * 1.45)
+				ridge_height += peak_shape * peak_heights[peak_index] * 0.72
+			var broad_erosion: float = sin(normalized_x * 19.0 + float(depth_index) * 0.31) * 0.035
+			var small_erosion: float = sin(normalized_x * 47.0 + float(depth_index) * 0.73) * 0.012
+			var depth_profile: float = 0.92 + sin(depth_t * PI) * 0.08
+			var y: float = height * clampf((ridge_height + broad_erosion + small_erosion) * depth_profile, 0.035, 1.12)
+			vertices.append(Vector3((x_t - 0.5) * width, y, z))
+			var height_tint: float = clampf(y / maxf(height, 0.001), 0.0, 1.0)
+			var shade: float = 0.82 + height_tint * 0.20 + sin(x_t * 13.0 + depth_t * 4.0) * 0.025
+			colors.append(Color(mountain_color.r * shade, mountain_color.g * shade, mountain_color.b * shade))
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var peak_count: int = 7
-	var step: float = width / float(peak_count)
-	for peak_index in range(peak_count):
-		var left_x: float = -width * 0.5 + float(peak_index) * step
-		var right_x: float = left_x + step
-		var peak_x: float = lerpf(left_x, right_x, rng.randf_range(0.36, 0.64))
-		var peak_y: float = height * rng.randf_range(0.58, 1.0)
-		var front_z: float = depth * 0.5
-		var back_z: float = -depth * 0.5
-		var left_front := Vector3(left_x, 0.0, front_z)
-		var right_front := Vector3(right_x, 0.0, front_z)
-		var peak_front := Vector3(peak_x, peak_y, front_z)
-		var left_back := Vector3(left_x, 0.0, back_z)
-		var right_back := Vector3(right_x, 0.0, back_z)
-		var peak_back := Vector3(peak_x, peak_y, back_z)
-		var shade: float = rng.randf_range(0.78, 1.12)
-		var facet_color := Color(mountain_color.r * shade, mountain_color.g * shade, mountain_color.b * shade)
-		surface.set_color(facet_color)
-		for vertex in [left_front, peak_front, right_front, left_back, right_back, peak_back]:
-			surface.add_vertex(vertex)
-		for vertex in [left_front, left_back, peak_front, peak_front, left_back, peak_back,
-			peak_front, peak_back, right_front, right_front, peak_back, right_back,
-			right_front, right_back, left_front, left_front, right_back, left_back]:
-			surface.add_vertex(vertex)
+	for depth_index in range(depth_steps):
+		for x_index in range(x_steps):
+			var a: int = depth_index * (x_steps + 1) + x_index
+			var b: int = a + 1
+			var c: int = a + x_steps + 1
+			var d: int = c + 1
+			for vertex_index in [a, c, b, b, c, d]:
+				surface.set_color(colors[vertex_index])
+				surface.add_vertex(vertices[vertex_index])
 	surface.generate_normals()
 	var mountain := MeshInstance3D.new()
 	mountain.name = "DistantMountainRange"
@@ -1020,8 +1036,9 @@ func _create_distant_mountain_range(world_position: Vector3, width: float, heigh
 	mountain.position = world_position
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	material.roughness = 1.0
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mountain.material_override = material
 	mountain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	terrain_root.add_child(mountain)
