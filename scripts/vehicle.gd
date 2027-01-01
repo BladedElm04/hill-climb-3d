@@ -24,6 +24,7 @@ const AIR_PITCH_DAMPING: float = 1.15
 const LANE_SPACING: float = 2.20
 const MIN_LANE_CHANGE_SPEED: float = 3.5
 const LANE_CHANGE_COOLDOWN: float = 0.30
+const MAX_TRACK_LATERAL_SPEED: float = 3.8
 
 var lane_index: int = 1
 var lane_change_cooldown: float = 0.0
@@ -122,6 +123,15 @@ func _physics_process(delta: float) -> void:
 		apply_central_force(Vector3(0.0, 0.0, lateral_acceleration * mass))
 	elif not controls_enabled:
 		apply_central_force(Vector3(0.0, 0.0, -linear_velocity.z * mass * 5.0))
+
+	# Outside soft bridges, impacts and ramp edges must never launch the jeep
+	# sideways off the three-lane track. Grounded lane changes remain available,
+	# but lateral momentum is capped; in the air it is gently removed entirely.
+	if not bridge_roll_enabled:
+		if grounded:
+			linear_velocity.z = clampf(linear_velocity.z, -MAX_TRACK_LATERAL_SPEED, MAX_TRACK_LATERAL_SPEED)
+		else:
+			linear_velocity.z = move_toward(linear_velocity.z, 0.0, 12.0 * delta)
 	var target_steering: float = clampf(-linear_velocity.z * 0.055, -0.34, 0.34)
 	steering_visual_angle = lerpf(steering_visual_angle, target_steering, minf(delta * 10.0, 1.0))
 	var throttle: float = Input.get_action_strength("accelerate") if controls_enabled else 0.0
