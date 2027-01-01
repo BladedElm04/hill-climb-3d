@@ -548,7 +548,7 @@ func _update_environment_cycle(delta: float) -> void:
 		var backdrop_tint := Color(0.16, 0.20, 0.31).lerp(Color.WHITE, daylight)
 		backdrop_material.albedo_color = backdrop_tint.lerp(Color(0.55, 0.61, 0.66), rain_strength * 0.58)
 	if is_instance_valid(rain_particles):
-		rain_particles.emitting = rain_strength > 0.12
+		rain_particles.emitting = run_active and rain_strength > 0.12
 		if is_instance_valid(vehicle):
 			rain_particles.global_position = vehicle.global_position + Vector3(0.0, 7.5, 0.0)
 
