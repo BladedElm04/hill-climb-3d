@@ -137,11 +137,17 @@ func _physics_process(delta: float) -> void:
 		if grounded and upright and normal_load > 0.0:
 			var contact_normal: Vector3 = wheel_contact_normals[i]
 			var wheel_forward: Vector3 = forward.slide(contact_normal).normalized()
+			var wheel_right: Vector3 = wheel_forward.cross(contact_normal).normalized()
 			var contact_offset: Vector3 = wheel_contact_points[i] - global_position
 			var contact_velocity: Vector3 = linear_velocity + angular_velocity.cross(contact_offset)
 			var longitudinal_speed: float = contact_velocity.dot(wheel_forward)
+			var lateral_speed: float = contact_velocity.dot(wheel_right)
 			var grip: float = (0.82 + float(tire_level) * 0.16) * wheel_surface_grip[i]
 			var traction_limit: float = normal_load * grip
+			# Tire side grip counters unwanted sideways travel after a landing or
+			# partial rollover, but only while this wheel is actually on the road.
+			var lateral_force: float = clampf(-lateral_speed * normal_load * 1.65, -traction_limit * 0.82, traction_limit * 0.82)
+			apply_force(wheel_right * lateral_force, contact_offset)
 			var requested_force: float = 0.0
 			if is_driven_wheel:
 				requested_force = engine_force * 0.5
