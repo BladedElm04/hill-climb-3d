@@ -21,9 +21,13 @@ const MAX_SPRING_DAMPING: float = 3.2
 const WHEEL_INERTIA: float = 0.32
 const AIR_PITCH_TORQUE: float = 4.4
 const AIR_PITCH_DAMPING: float = 1.15
-const LANE_SPACING: float = 3.45
+const LANE_SPACING: float = 2.20
+const MIN_LANE_CHANGE_SPEED: float = 3.5
+const LANE_CHANGE_COOLDOWN: float = 0.30
 
 var lane_index: int = 1
+var lane_change_cooldown: float = 0.0
+var steering_visual_angle: float = 0.0
 var wheel_nodes: Array[Node3D] = []
 var wheel_anchors: Array[Vector3] = []
 var suspension_visual_roots: Array[Node3D] = []
@@ -90,14 +94,25 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if death_sent:
 		return
-	if controls_enabled:
-		if Input.is_action_just_pressed("tilt_left"):
-			lane_index = maxi(0, lane_index - 1)
-		if Input.is_action_just_pressed("tilt_right"):
-			lane_index = mini(2, lane_index + 1)
+	lane_change_cooldown = maxf(0.0, lane_change_cooldown - delta)
+	if controls_enabled and absf(linear_velocity.x) >= MIN_LANE_CHANGE_SPEED and lane_change_cooldown <= 0.0:
+		if Input.is_action_just_pressed("tilt_left") and lane_index > 0:
+			lane_index -= 1
+			lane_change_cooldown = LANE_CHANGE_COOLDOWN
+		elif Input.is_action_just_pressed("tilt_right") and lane_index < 2:
+			lane_index += 1
+			lane_change_cooldown = LANE_CHANGE_COOLDOWN
 	var lane_target_z: float = float(lane_index - 1) * LANE_SPACING
-	var lateral_velocity_target: float = clampf((lane_target_z - global_position.z) * 7.0, -10.0, 10.0) if controls_enabled else 0.0
-	linear_velocity.z = lerpf(linear_velocity.z, lateral_velocity_target, minf(delta * 16.0, 1.0))
+	if controls_enabled:
+		# A damped lateral spring creates a controlled lane change instead of
+		# teleporting velocity; the body and suspension carry the wheels sideways.
+		var lane_error: float = lane_target_z - global_position.z
+		var lateral_acceleration: float = clampf(lane_error * 10.0 - linear_velocity.z * 4.2, -20.0, 20.0)
+		apply_central_force(Vector3(0.0, 0.0, lateral_acceleration * mass))
+	else:
+		apply_central_force(Vector3(0.0, 0.0, -linear_velocity.z * mass * 5.0))
+	var target_steering: float = clampf(-linear_velocity.z * 0.055, -0.34, 0.34)
+	steering_visual_angle = lerpf(steering_visual_angle, target_steering, minf(delta * 10.0, 1.0))
 	var throttle: float = Input.get_action_strength("accelerate") if controls_enabled else 0.0
 	var brake: float = Input.get_action_strength("brake") if controls_enabled else 0.0
 	grounded_wheels = _apply_suspension(delta)
@@ -177,6 +192,7 @@ func _physics_process(delta: float) -> void:
 
 	for i in range(wheel_nodes.size()):
 		wheel_nodes[i].rotation.z = wheel_spin[i]
+		wheel_nodes[i].rotation.y = steering_visual_angle if i >= 2 else 0.0
 	_update_suspension_visuals()
 
 	if upright_amount < -0.55:
