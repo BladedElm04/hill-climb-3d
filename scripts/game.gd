@@ -97,6 +97,7 @@ var tire_mark_timer: float = 0.0
 var tire_mark_nodes: Array[MeshInstance3D] = []
 var tire_mark_material: StandardMaterial3D
 var dust_particles: Array[CPUParticles3D] = []
+var splash_particles: Array[CPUParticles3D] = []
 var world_environment: Environment
 var sky_visual: ProceduralSkyMaterial
 var sun_light: DirectionalLight3D
@@ -655,7 +656,10 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	var surface_length := Vector2(x2 - x1, y2 - y1).length()
 	var length: float = surface_length + 0.5
 	var visual := MeshInstance3D.new()
-	visual.mesh = _create_slab_side_mesh(surface_length, 0.6, 12.0)
+	# Deep side walls continue below the playable surface as a continuous earth bank.
+	# The top remains open so the existing textured surface is still the only road face.
+	visual.mesh = _create_slab_side_mesh(surface_length, 3.2, 22.0)
+	visual.position.y = -1.3
 	# Render only the slab sides; the shader-driven terrain surface provides the top.
 	# Keep the original extended length exclusively for collision and safety rails.
 	if trail_width_change_countdown <= 0:
@@ -690,17 +694,15 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		rail.add_child(rail_collision)
 
 	# Trees vary in scale, foliage color and canopy spacing along the route.
-	if int(roundi(x1 / SEGMENT_LENGTH)) % 3 == 0:
+	if int(roundi(x1 / SEGMENT_LENGTH)) % 2 == 0:
 		var tree_x: float = (x1 + x2) * 0.5
 		var tree_y: float = (y1 + y2) * 0.5 - 0.1
-		# Place trees on the outer edges of the terrain slab so their trunks
-		# visibly meet the ground instead of floating beyond the road width.
-		_create_background_tree(Vector3(tree_x, tree_y, -5.45), rng.randf_range(0.85, 1.2))
-		if rng.randf() < 0.55:
-			_create_background_tree(Vector3(tree_x, tree_y, 5.45), rng.randf_range(0.65, 0.9))
-		if rng.randf() < 0.72:
-			var bush_side: float = -1.0 if rng.randf() < 0.5 else 1.0
-			_create_background_bush(Vector3(tree_x + rng.randf_range(-2.0, 2.0), tree_y, bush_side * rng.randf_range(5.7, 6.3)), rng.randf_range(0.55, 1.1))
+		# Keep trunks planted beyond the road edge, on the wider earth base.
+		_create_background_tree(Vector3(tree_x, tree_y, -7.4), rng.randf_range(0.85, 1.25))
+		_create_background_tree(Vector3(tree_x + rng.randf_range(-1.8, 1.8), tree_y, 7.4), rng.randf_range(0.72, 1.12))
+		for bush_index in range(2):
+			var bush_side: float = -1.0 if (bush_index == 0) else 1.0
+			_create_background_bush(Vector3(tree_x + rng.randf_range(-3.2, 3.2), tree_y - 0.04, bush_side * rng.randf_range(6.3, 10.0)), rng.randf_range(0.65, 1.25))
 
 
 func _build_dirt_texture() -> ImageTexture:
@@ -952,10 +954,10 @@ func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vecto
 
 
 func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
-	var tuft_count: int = rng.randi_range(4, 6)
+	var tuft_count: int = rng.randi_range(8, 12)
 	for tuft_index: int in range(tuft_count):
 		var tuft_root: Node3D = Node3D.new()
-		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.44, segment_length * 0.44), 0.12, side * rng.randf_range(4.25, 5.65))
+		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.44, segment_length * 0.44), 0.10, side * rng.randf_range(6.15, 10.4))
 		tuft_root.rotation.y = rng.randf_range(-PI, PI)
 		tuft_root.scale = Vector3(rng.randf_range(0.78, 1.22), rng.randf_range(0.72, 1.28), rng.randf_range(0.78, 1.22))
 		parent.add_child(tuft_root)
@@ -1110,19 +1112,19 @@ func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float) -> void
 	var midpoint_track_y: float = (y1 + y2) * 0.5
 	var valley_y: float = midpoint_track_y - 24.0
 	var valley_slope: float = atan2(y2 - y1, x2 - x1)
-	var floor := MeshInstance3D.new()
-	floor.name = "DistantValleyFloor"
+	var valley_floor_visual := MeshInstance3D.new()
+	valley_floor_visual.name = "DistantValleyFloor"
 	var floor_mesh := BoxMesh.new()
 	floor_mesh.size = Vector3(Vector2(x2 - x1, y2 - y1).length() + 0.35, 0.7, 180.0)
-	floor.mesh = floor_mesh
-	floor.position = Vector3(midpoint_x, valley_y - 0.35, 0.0)
-	floor.rotation.z = valley_slope
+	valley_floor_visual.mesh = floor_mesh
+	valley_floor_visual.position = Vector3(midpoint_x, valley_y - 0.35, 0.0)
+	valley_floor_visual.rotation.z = valley_slope
 	var floor_material := StandardMaterial3D.new()
 	floor_material.albedo_color = Color(0.19, 0.25, 0.20)
 	floor_material.roughness = 1.0
-	floor.material_override = floor_material
-	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	terrain_root.add_child(floor)
+	valley_floor_visual.material_override = floor_material
+	valley_floor_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_root.add_child(valley_floor_visual)
 
 	# A narrow, gently winding river sits in the valley. It is most apparent
 	# through bridge gaps and remains below the playable surface everywhere.
@@ -1395,6 +1397,8 @@ func _update_visual_effects(delta: float) -> void:
 	var surface_particle_color := Color(0.43, 0.29, 0.17, 0.52)
 	var wet_contact: bool = false
 	var water_contact: bool = false
+	var wheel_is_wet: Array[bool] = [false, false, false, false]
+	var wheel_is_water: Array[bool] = [false, false, false, false]
 	for wheel_index in range(vehicle.wheel_contact_points.size()):
 		if vehicle.wheel_normal_load[wheel_index] <= 0.5:
 			continue
@@ -1406,10 +1410,10 @@ func _update_visual_effects(delta: float) -> void:
 			var ground_y: float = lerpf(float(hazard["y_start"]), float(hazard["y_end"]), progress)
 			if absf(contact.y - ground_y) > 0.8:
 				continue
+			wheel_is_wet[wheel_index] = true
+			wheel_is_water[wheel_index] = str(hazard.get("kind", "mud")) == "water"
 			wet_contact = true
-			water_contact = str(hazard.get("kind", "mud")) == "water"
-			break
-		if wet_contact:
+			water_contact = wheel_is_water[wheel_index]
 			break
 	if wet_contact:
 		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62) if not water_contact else Color(0.20, 0.55, 0.62, 0.62)
@@ -1417,9 +1421,9 @@ func _update_visual_effects(delta: float) -> void:
 	if wet_contact and water_contact:
 		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * 1.35)
 	elif wet_contact:
-		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 1.10)
+		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 1.65)
 	elif vehicle.grounded_wheels > 0:
-		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.22)
+		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.28)
 	if rain_strength > 0.12:
 		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * rain_strength * 0.025)
 	if vehicle.has_method("set_surface_dirt"):
@@ -1433,6 +1437,16 @@ func _update_visual_effects(delta: float) -> void:
 		if has_contact:
 			particles.global_position = vehicle.wheel_contact_points[wheel_index] + vehicle.wheel_contact_normals[wheel_index] * 0.08
 		particles.emitting = has_contact and speed > 2.0
+	for wheel_index in range(mini(4, splash_particles.size())):
+		var splash: CPUParticles3D = splash_particles[wheel_index]
+		if not is_instance_valid(splash):
+			continue
+		if wheel_is_wet[wheel_index]:
+			splash.color = Color(0.24, 0.67, 0.78, 0.92) if wheel_is_water[wheel_index] else Color(0.24, 0.15, 0.075, 0.94)
+			splash.global_position = vehicle.wheel_contact_points[wheel_index] + vehicle.wheel_contact_normals[wheel_index] * 0.12
+		else:
+			splash.global_position = vehicle.global_position
+		splash.emitting = wheel_is_wet[wheel_index] and speed > 1.8
 	tire_mark_timer -= delta
 	if tire_mark_timer > 0.0 or speed < 3.0:
 		return
@@ -1673,6 +1687,42 @@ func _setup_dust_particles() -> void:
 		vehicle.add_child(particles)
 		dust_particles.append(particles)
 
+	# Separate droplet emitters create visible splashes only when a tire enters mud or water.
+	for wheel_index in range(4):
+		var splash := CPUParticles3D.new()
+		splash.name = "WheelSurfaceSplash%d" % wheel_index
+		splash.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
+		splash.amount = 42
+		splash.lifetime = 0.48
+		splash.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		splash.emission_sphere_radius = 0.20
+		splash.direction = Vector3(-0.35, 0.9, 0.0)
+		splash.spread = 48.0
+		splash.initial_velocity_min = 2.2
+		splash.initial_velocity_max = 5.8
+		splash.gravity = Vector3(0.0, -8.0, 0.0)
+		splash.damping_min = 0.4
+		splash.damping_max = 1.2
+		splash.scale_amount_min = 0.55
+		splash.scale_amount_max = 1.35
+		splash.color = Color(0.20, 0.55, 0.62, 0.9)
+		var droplet_mesh := SphereMesh.new()
+		droplet_mesh.radius = 0.055
+		droplet_mesh.height = 0.11
+		droplet_mesh.radial_segments = 7
+		droplet_mesh.rings = 4
+		var droplet_material := StandardMaterial3D.new()
+		droplet_material.albedo_color = Color(0.20, 0.55, 0.62, 0.9)
+		droplet_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		droplet_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		droplet_mesh.material = droplet_material
+		splash.mesh = droplet_mesh
+		splash.local_coords = false
+		splash.emitting = false
+		splash.position = Vector3.ZERO
+		vehicle.add_child(splash)
+		splash_particles.append(splash)
+
 func _apply_upgrades() -> void:
 	if not is_instance_valid(vehicle):
 		return
@@ -1844,6 +1894,10 @@ func _start_run() -> void:
 		if is_instance_valid(particles):
 			particles.emitting = false
 	dust_particles.clear()
+	for particles in splash_particles:
+		if is_instance_valid(particles):
+			particles.emitting = false
+	splash_particles.clear()
 	surface_hazards.clear()
 	tire_mark_nodes.clear()
 	tire_mark_timer = 0.0
