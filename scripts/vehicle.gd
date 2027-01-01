@@ -437,18 +437,24 @@ func _build_vehicle() -> void:
 			tire.material_override = wheel_material
 			tire.rotation.x = PI / 2.0
 			wheel_pivot.add_child(tire)
-			# Chunky raised tread blocks make rotation legible even at game scale.
+			# Raised tread blocks are batched into one MultiMesh per wheel.
+			var tread_mesh := BoxMesh.new()
+			tread_mesh.size = Vector3(0.125, 0.075, 0.34)
+			var tread_batch := MultiMesh.new()
+			tread_batch.transform_format = MultiMesh.TRANSFORM_3D
+			tread_batch.mesh = tread_mesh
+			tread_batch.instance_count = 20
 			for tread_index in range(20):
 				var angle := TAU * float(tread_index) / 20.0
-				var tread := MeshInstance3D.new()
-				var tread_mesh := BoxMesh.new()
-				tread_mesh.size = Vector3(0.125, 0.075, 0.34)
-				tread.mesh = tread_mesh
-				tread.material_override = tread_material
-				tread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				tread.position = Vector3(cos(angle) * 0.355, sin(angle) * 0.355, 0.0)
-				tread.rotation.z = angle
-				wheel_pivot.add_child(tread)
+				var tread_basis := Basis(Vector3.FORWARD, angle)
+				var tread_position := Vector3(cos(angle) * 0.355, sin(angle) * 0.355, 0.0)
+				tread_batch.set_instance_transform(tread_index, Transform3D(tread_basis, tread_position))
+			var tread_visual := MultiMeshInstance3D.new()
+			tread_visual.name = "BatchedTireTread"
+			tread_visual.multimesh = tread_batch
+			tread_visual.material_override = tread_material
+			tread_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			wheel_pivot.add_child(tread_visual)
 			# Both sidewalls receive a raised ring and a simple steel rim.
 			for side: float in [-1.0, 1.0]:
 				_add_torus_visual("TireSidewallRing", Vector3(0.0, 0.0, side * 0.185), 0.265, 0.345, tread_material, wheel_pivot)
@@ -713,6 +719,7 @@ func _add_torus_visual(part_name: String, part_position: Vector3, inner_radius: 
 	part.material_override = material
 	part.position = part_position
 	part.rotation.x = PI / 2.0
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(parent if parent != null else self).add_child(part)
 	return part
 
@@ -729,5 +736,6 @@ func _add_cylinder_visual(part_name: String, part_position: Vector3, radius: flo
 	part.material_override = material
 	part.position = part_position
 	part.rotation.x = PI / 2.0
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(parent if parent != null else self).add_child(part)
 	return part
