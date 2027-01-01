@@ -232,14 +232,20 @@ func _physics_process(delta: float) -> void:
 func _check_bridge_lane_fall() -> void:
 	if not run_active or not is_instance_valid(vehicle):
 		return
-	var vehicle_x: float = vehicle.global_position.x
+	var vehicle_position: Vector3 = vehicle.global_position
 	for bridge in soft_bridge_sections:
-		if vehicle_x >= float(bridge["start_x"]) - 1.0 and vehicle_x <= float(bridge["end_x"]) + 1.0:
-			# The timber deck is only six metres wide. Moving too far off its
-			# centreline means the wheels lose support and the run ends.
-			if absf(vehicle.global_position.z) > 1.95:
-				_end_run("FELL OFF BRIDGE")
-			return
+		var bridge_start: float = float(bridge["start_x"])
+		var bridge_end: float = float(bridge["end_x"])
+		if vehicle_position.x < bridge_start - 1.0 or vehicle_position.x > bridge_end + 1.0:
+			continue
+		var bridge_length: float = maxf(bridge_end - bridge_start, 0.001)
+		var progress: float = clampf((vehicle_position.x - bridge_start) / bridge_length, 0.0, 1.0)
+		var deck_y: float = lerpf(float(bridge["start_y"]), float(bridge["end_y"]), progress)
+		# Do not fail while airborne above the bridge. End the run only after
+		# the vehicle has visibly dropped below the deck after losing support.
+		if vehicle_position.y < deck_y - 0.65:
+			_end_run("FELL OFF BRIDGE")
+		return
 
 
 func _update_vehicle_surface() -> void:
@@ -442,7 +448,7 @@ func _update_soft_bridges(delta: float) -> void:
 		if cable == null or start_plank == null or end_plank == null:
 			continue
 		var side: float = float(rope_data["side"])
-		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 2.2)
+		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 1.6)
 		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.08, side * 2.2)
 		var rope_vector: Vector3 = rope_end - rope_start
 		var rope_length: float = rope_vector.length()
@@ -1342,7 +1348,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
-	soft_bridge_sections.append({"start_x": start_x, "end_x": start_x + bridge_length})
+	soft_bridge_sections.append({"start_x": start_x, "end_x": start_x + bridge_length, "start_y": start_y + 0.05, "end_y": end_y + 0.05})
 	# Extend the distant valley beneath the suspended deck so the camera never sees the world void.
 	_create_valley_backdrop(start_x, start_y, start_x + bridge_length, end_y)
 	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.01
@@ -1360,7 +1366,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		plank.position = Vector3(plank_x, plank_base_y, 0.0)
 		plank.rotation.z = slope
 		var plank_mesh := BoxMesh.new()
-		plank_mesh.size = Vector3(plank_width, 0.16, 4.4)
+		plank_mesh.size = Vector3(plank_width, 0.16, 3.2)
 		var visual := MeshInstance3D.new()
 		visual.mesh = plank_mesh
 		visual.material_override = bridge_material
