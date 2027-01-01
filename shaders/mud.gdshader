@@ -27,7 +27,8 @@ void fragment() {
 		ROUGHNESS = 0.28;
 		SPECULAR = 0.72;
 		ALPHA = COLOR.a * 0.72;
-		NORMAL = normalize(vec3(ripple, ripple * 0.5, 1.0));
+		NORMAL_MAP = normalize(vec3(ripple * 0.5 + 0.5, ripple * 0.25 + 0.5, 1.0));
+		NORMAL_MAP_DEPTH = 0.22;
 	} else {
 		vec3 dark_soil = vec3(0.19, 0.105, 0.055);
 		vec3 wet_soil = vec3(0.31, 0.19, 0.105);
