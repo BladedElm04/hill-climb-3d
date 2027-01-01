@@ -662,8 +662,8 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	var visual := MeshInstance3D.new()
 	# Deep side walls continue below the playable surface as a continuous earth bank.
 	# The top remains open so the existing textured surface is still the only road face.
-	visual.mesh = _create_terrain_base_mesh(surface_length, 6.0, 12.0, 14.0)
-	visual.position.y = -2.70
+	visual.mesh = _create_terrain_base_mesh(surface_length, 8.0, 12.0, 38.0)
+	visual.position.y = -3.70
 	visual.visible = false
 	nearby_terrain_bases.append({"visual": visual, "x": midpoint.x})
 	# Render only the slab sides; the shader-driven terrain surface provides the top.
@@ -1579,7 +1579,7 @@ func _update_nearby_terrain_bases() -> void:
 		if not is_instance_valid(base_ref) or base_ref.is_queued_for_deletion():
 			continue
 		var base_visual: MeshInstance3D = base_ref as MeshInstance3D
-		base_visual.visible = absf(float(base_data.get("x", 0.0)) - camera_center_x) <= 42.0
+		base_visual.visible = absf(float(base_data.get("x", 0.0)) - camera_center_x) <= 120.0
 
 
 func _cleanup_terrain(before_x: float) -> void:
