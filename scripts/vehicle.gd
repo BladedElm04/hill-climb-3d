@@ -21,7 +21,9 @@ const MAX_SPRING_DAMPING: float = 3.2
 const WHEEL_INERTIA: float = 0.32
 const AIR_PITCH_TORQUE: float = 4.4
 const AIR_PITCH_DAMPING: float = 1.15
+const LANE_SPACING: float = 3.45
 
+var lane_index: int = 1
 var wheel_nodes: Array[Node3D] = []
 var wheel_anchors: Array[Vector3] = []
 var suspension_visual_roots: Array[Node3D] = []
@@ -77,7 +79,8 @@ func _ready() -> void:
 	physics_material_override = safety_material
 	continuous_cd = true
 	can_sleep = false
-	axis_lock_linear_z = true
+	# Lateral movement is reserved for the three arcade lanes; pitch/yaw locks remain.
+	axis_lock_linear_z = false
 	axis_lock_angular_x = true
 	axis_lock_angular_y = true
 	_build_vehicle()
@@ -87,6 +90,14 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if death_sent:
 		return
+	if controls_enabled:
+		if Input.is_action_just_pressed("tilt_left"):
+			lane_index = maxi(0, lane_index - 1)
+		if Input.is_action_just_pressed("tilt_right"):
+			lane_index = mini(2, lane_index + 1)
+	var lane_target_z: float = float(lane_index - 1) * LANE_SPACING
+	var lateral_velocity_target: float = clampf((lane_target_z - global_position.z) * 7.0, -10.0, 10.0) if controls_enabled else 0.0
+	linear_velocity.z = lerpf(linear_velocity.z, lateral_velocity_target, minf(delta * 16.0, 1.0))
 	var throttle: float = Input.get_action_strength("accelerate") if controls_enabled else 0.0
 	var brake: float = Input.get_action_strength("brake") if controls_enabled else 0.0
 	grounded_wheels = _apply_suspension(delta)
