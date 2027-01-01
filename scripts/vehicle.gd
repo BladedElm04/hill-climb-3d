@@ -463,7 +463,7 @@ func _build_vehicle() -> void:
 				for lug_index in range(6):
 					var lug_angle := TAU * float(lug_index) / 6.0
 					var lug := _add_sphere_visual("WheelLug", Vector3(cos(lug_angle) * 0.17, sin(lug_angle) * 0.17, side * 0.225), 0.022, hub_material, wheel_pivot)
-				lug.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					lug.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			wheel_nodes.append(wheel_pivot)
 
 	# Visible suspension assemblies: dark dampers with exposed steel coil springs.
