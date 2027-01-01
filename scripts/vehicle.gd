@@ -424,13 +424,32 @@ func _build_vehicle() -> void:
 	_add_box_visual("DriverMouth", Vector3(0.025, 0.018, 0.075), Vector3(0.18, -0.085, 0.0), hair, 0.0, driver_head_root)
 	_add_torus_visual("SteeringWheel", Vector3(0.40, 0.83, 0.30), 0.17, 0.205, dark_paint)
 
-	# Keep the original safety collider and all four physical wheel anchors unchanged.
+	# Main chassis safety collider.
 	var collision := CollisionShape3D.new()
 	var body_shape := BoxShape3D.new()
 	body_shape.size = Vector3(2.95, 0.46, 1.2)
 	collision.shape = body_shape
 	collision.position = Vector3(0.0, 0.34, 0.0)
 	add_child(collision)
+
+	# Protective collision rails keep the open jeep's roll cage and occupants
+	# from visually clipping through the terrain during a rollover.
+	var roof_guard := CollisionShape3D.new()
+	roof_guard.name = "RolloverRoofGuard"
+	var roof_guard_shape := BoxShape3D.new()
+	roof_guard_shape.size = Vector3(2.65, 0.18, 1.35)
+	roof_guard.shape = roof_guard_shape
+	roof_guard.position = Vector3(-0.08, 1.02, 0.0)
+	add_child(roof_guard)
+
+	for side in [-1.0, 1.0]:
+		var side_guard := CollisionShape3D.new()
+		side_guard.name = "RolloverSideGuard"
+		var side_guard_shape := BoxShape3D.new()
+		side_guard_shape.size = Vector3(2.65, 0.72, 0.16)
+		side_guard.shape = side_guard_shape
+		side_guard.position = Vector3(-0.08, 0.70, side * 0.66)
+		add_child(side_guard)
 
 	var wheel_material := StandardMaterial3D.new()
 	wheel_material.albedo_color = Color(0.035, 0.042, 0.045)
