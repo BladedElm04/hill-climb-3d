@@ -47,18 +47,14 @@ void vertex() {
 
 void fragment() {
 	if (side_surface) {
-		// Exposed terrain sides use the same warm soil palette as the track.
-		vec2 side_uv = world_position.xz * vec2(0.72, 1.35);
-		float broad = fbm(side_uv * 0.42);
-		float fine = value_noise(side_uv * 2.7);
-		float strata = sin(world_position.y * 8.0 + broad * 3.2) * 0.035;
-		float variation = (broad - 0.5) * 0.20 + (fine - 0.5) * 0.055 + strata;
-		vec3 soil_dark = vec3(0.19, 0.105, 0.052);
-		vec3 soil_mid = vec3(0.34, 0.19, 0.085);
-		vec3 soil_light = vec3(0.46, 0.285, 0.13);
-		ALBEDO = mix(soil_mid, soil_light, clamp(0.48 + variation * 2.2, 0.0, 1.0));
-		ALBEDO = mix(soil_dark, ALBEDO, 0.82 + broad * 0.18);
-		ROUGHNESS = 0.96;
+		// Reuse the exact grass albedo from the playable surface on the small
+		// exposed bank and bridge aprons. World-space UVs keep it continuous.
+		vec2 side_uv = world_position.xy * texture_tile_scale;
+		vec3 grass_sample = texture(grass_albedo, side_uv).rgb;
+		float broad = fbm(side_uv * 0.55);
+		float tint = 0.88 + (broad - 0.5) * 0.16;
+		ALBEDO = grass_sample * vec3(0.78, 0.98, 0.70) * tint;
+		ROUGHNESS = 0.98;
 	} else {
 		// UVs are continuous world-space metres, so the procedural detail remains
 		// stable across the independently generated terrain segments.
