@@ -152,7 +152,6 @@ func _physics_process(delta: float) -> void:
 		if grounded and upright and normal_load > 0.0:
 			var contact_normal: Vector3 = wheel_contact_normals[i]
 			var wheel_forward: Vector3 = forward.slide(contact_normal).normalized()
-			var wheel_right: Vector3 = wheel_forward.cross(contact_normal).normalized()
 			var contact_offset: Vector3 = wheel_contact_points[i] - global_position
 			var contact_velocity: Vector3 = linear_velocity + angular_velocity.cross(contact_offset)
 			var longitudinal_speed: float = contact_velocity.dot(wheel_forward)
