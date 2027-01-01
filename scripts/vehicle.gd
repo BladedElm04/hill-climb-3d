@@ -600,38 +600,6 @@ func _create_mud_splatter_visuals() -> void:
 		dirt_layer_materials.append(layer_material)
 
 
-func _add_mud_patch(patch_position: Vector3, patch_scale: Vector3, patch_rotation: float, splatter_rng: RandomNumberGenerator) -> void:
-	var patch_kind: int = mud_splatter_nodes.size() % 3
-	var patch := MeshInstance3D.new()
-	patch.name = "VehicleDirtLayer%d" % patch_kind
-	var patch_mesh := SphereMesh.new()
-	patch_mesh.radial_segments = 10
-	patch_mesh.rings = 6
-	patch_mesh.radius = 1.0
-	patch_mesh.height = 2.0
-	patch.mesh = patch_mesh
-	var palettes: Array[Array] = [
-		[Color(0.20, 0.105, 0.045, 0.0), Color(0.28, 0.145, 0.065, 0.0), Color(0.16, 0.085, 0.040, 0.0), Color(0.34, 0.19, 0.085, 0.0)],
-		[Color(0.55, 0.43, 0.27, 0.0), Color(0.68, 0.55, 0.37, 0.0), Color(0.43, 0.34, 0.22, 0.0), Color(0.74, 0.62, 0.43, 0.0)],
-		[Color(0.12, 0.20, 0.21, 0.0), Color(0.18, 0.28, 0.29, 0.0), Color(0.09, 0.15, 0.17, 0.0), Color(0.22, 0.30, 0.31, 0.0)]
-	]
-	var material := StandardMaterial3D.new()
-	var palette: Array = palettes[patch_kind]
-	material.albedo_color = palette[splatter_rng.randi_range(0, palette.size() - 1)]
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.roughness = 0.92 if patch_kind == 2 else 1.0
-	patch.material_override = material
-	patch.position = patch_position + Vector3(0.0, 0.0, float(patch_kind) * 0.002)
-	patch.scale = patch_scale * (1.0 if patch_kind == 0 else (0.82 if patch_kind == 1 else 0.68))
-	patch.rotation.z = patch_rotation
-	patch.rotation.y = splatter_rng.randf_range(-0.45, 0.45)
-	add_child(patch)
-	mud_splatter_nodes.append(patch)
-	mud_splatter_materials.append(material)
-	mud_splatter_thresholds.append(splatter_rng.randf_range(0.015, 0.48))
-	mud_splatter_gains.append(splatter_rng.randf_range(1.35, 2.65))
-	mud_splatter_max_alpha.append(splatter_rng.randf_range(0.42, 0.78))
-
 
 func set_surface_dirt(mud_amount: float, dust_amount: float = 0.0, water_amount: float = 0.0) -> void:
 	var layer_amounts: Array[float] = [clampf(mud_amount, 0.0, 1.0), clampf(dust_amount, 0.0, 1.0), clampf(water_amount, 0.0, 1.0)]
