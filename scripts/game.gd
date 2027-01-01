@@ -984,29 +984,46 @@ func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vecto
 
 
 func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
+	# One MultiMesh per shoulder batches all grass blades in this segment.
 	var tuft_count: int = rng.randi_range(1, 2)
-	for tuft_index: int in range(tuft_count):
-		var tuft_root: Node3D = Node3D.new()
+	var blade_count: int = rng.randi_range(2, 3)
+	var total_blades: int = tuft_count * blade_count
+	var blade_mesh := CylinderMesh.new()
+	blade_mesh.top_radius = 0.0
+	blade_mesh.bottom_radius = 0.07
+	blade_mesh.height = 0.5
+	blade_mesh.radial_segments = 4
+	var blade_material := StandardMaterial3D.new()
+	blade_material.albedo_color = Color.WHITE
+	blade_material.vertex_color_use_as_albedo = true
+	blade_material.roughness = 1.0
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = blade_mesh
+	batch.instance_count = total_blades
+	var instance_index := 0
+	var palette: Array[Color] = [Color(0.23, 0.32, 0.16), Color(0.26, 0.33, 0.17), Color(0.21, 0.29, 0.15)]
+	for tuft_index in range(tuft_count):
 		var tuft_z: float = side * rng.randf_range(6.08, 6.48)
 		var bank_drop: float = (absf(tuft_z) - 6.0) * 0.425
 		var tuft_x: float = rng.randf_range(-segment_length * 0.44, segment_length * 0.44)
-		tuft_root.position = Vector3(tuft_x + sin(parent.rotation.z) * bank_drop, 0.05 - bank_drop, tuft_z)
-		tuft_root.rotation.y = rng.randf_range(-PI, PI)
-		tuft_root.scale = Vector3(rng.randf_range(0.78, 1.22), rng.randf_range(0.72, 1.28), rng.randf_range(0.78, 1.22))
-		parent.add_child(tuft_root)
-		var blade_count: int = rng.randi_range(2, 3)
-		for blade_index: int in range(blade_count):
-			var blade: MeshInstance3D = MeshInstance3D.new()
-			var blade_mesh: CylinderMesh = CylinderMesh.new()
-			blade_mesh.top_radius = 0.0
-			blade_mesh.bottom_radius = rng.randf_range(0.045, 0.085)
-			blade_mesh.height = rng.randf_range(0.28, 0.62)
-			blade_mesh.radial_segments = 4
-			blade.mesh = blade_mesh
-			blade.material_override = grass_tuft_materials[rng.randi_range(0, grass_tuft_materials.size() - 1)]
-			blade.position = Vector3(rng.randf_range(-0.18, 0.18), blade_mesh.height * 0.42, rng.randf_range(-0.16, 0.16))
-			blade.rotation.z = rng.randf_range(-0.34, 0.34)
-			tuft_root.add_child(blade)
+		var tuft_origin := Vector3(tuft_x + sin(parent.rotation.z) * bank_drop, 0.05 - bank_drop, tuft_z)
+		for blade_index in range(blade_count):
+			var blade_height: float = rng.randf_range(0.28, 0.62)
+			var blade_angle: float = rng.randf_range(-0.34, 0.34)
+			var blade_offset := Vector3(rng.randf_range(-0.18, 0.18), blade_height * 0.42, rng.randf_range(-0.16, 0.16))
+			var blade_position: Vector3 = tuft_origin + blade_offset
+			var blade_basis := Basis(Vector3.FORWARD, blade_angle) * Basis.from_scale(Vector3(1.0, blade_height / 0.5, 1.0))
+			batch.set_instance_transform(instance_index, Transform3D(blade_basis, blade_position))
+			batch.set_instance_color(instance_index, palette[rng.randi_range(0, palette.size() - 1)])
+			instance_index += 1
+	var grass_batch := MultiMeshInstance3D.new()
+	grass_batch.name = "BatchedGrassShoulder"
+	grass_batch.multimesh = batch
+	grass_batch.material_override = blade_material
+	grass_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(grass_batch)
 
 
 func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) -> void:
