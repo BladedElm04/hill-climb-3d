@@ -98,6 +98,7 @@ var tire_mark_nodes: Array[MeshInstance3D] = []
 var tire_mark_material: StandardMaterial3D
 var dust_particles: Array[CPUParticles3D] = []
 var splash_particles: Array[CPUParticles3D] = []
+var nearby_terrain_bases: Array[Dictionary] = []
 var world_environment: Environment
 var sky_visual: ProceduralSkyMaterial
 var sun_light: DirectionalLight3D
@@ -203,6 +204,7 @@ func _process(delta: float) -> void:
 	var distance_factor: float = 1.0 + run_distance / 6500.0
 	fuel = maxf(0.0, fuel - delta * fuel_load * distance_factor)
 	_generate_until(vehicle.global_position.x + GENERATE_AHEAD)
+	_update_nearby_terrain_bases()
 	_collect_nearby_pickups()
 	_cleanup_terrain(vehicle.global_position.x - KEEP_BEHIND)
 	_update_hud()
@@ -658,8 +660,10 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	var visual := MeshInstance3D.new()
 	# Deep side walls continue below the playable surface as a continuous earth bank.
 	# The top remains open so the existing textured surface is still the only road face.
-	visual.mesh = _create_terrain_base_mesh(surface_length, 3.2, 12.0, 22.0)
-	visual.position.y = -1.3
+	visual.mesh = _create_terrain_base_mesh(surface_length, 0.85, 12.0, 14.0)
+	visual.position.y = -0.375
+	visual.visible = false
+	nearby_terrain_bases.append({"visual": visual, "x": midpoint.x})
 	# Render only the slab sides; the shader-driven terrain surface provides the top.
 	# Keep the original extended length exclusively for collision and safety rails.
 	if trail_width_change_countdown <= 0:
@@ -694,23 +698,22 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		rail.add_child(rail_collision)
 
 	# Trees vary in scale, foliage color and canopy spacing along the route.
-	if int(roundi(x1 / SEGMENT_LENGTH)) % 2 == 0:
+	if int(roundi(x1 / SEGMENT_LENGTH)) % 4 == 0:
 		var segment_slope: float = atan2(y2 - y1, x2 - x1)
 		var tree_x: float = (x1 + x2) * 0.5
-		var tree_z: float = 7.4
-		var tree_drop: float = (tree_z - 6.0) / 5.0 * 3.2
+		var tree_z: float = 6.55
+		var tree_drop: float = (tree_z - 6.0) * 0.425
 		var tree_y: float = (y1 + y2) * 0.5 + 0.05 - tree_drop
 		var tree_base_x: float = tree_x + sin(segment_slope) * tree_drop
-		# Trunks and shrubs sit on the sloped outer face of the widened base.
-		_create_background_tree(Vector3(tree_base_x, tree_y, -tree_z), rng.randf_range(0.85, 1.25))
-		_create_background_tree(Vector3(tree_base_x + rng.randf_range(-1.8, 1.8), tree_y, tree_z), rng.randf_range(0.72, 1.12))
-		for bush_index in range(2):
-			var bush_side: float = -1.0 if (bush_index == 0) else 1.0
-			var bush_z: float = bush_side * rng.randf_range(6.3, 10.0)
-			var bush_drop: float = (absf(bush_z) - 6.0) / 5.0 * 3.2
+		# Sparse trees and shrubs are planted directly on the shoulder, not scattered over the slope.
+		_create_background_tree(Vector3(tree_base_x, tree_y, -tree_z), rng.randf_range(0.78, 1.02))
+		_create_background_tree(Vector3(tree_base_x, tree_y, tree_z), rng.randf_range(0.72, 0.94))
+		for bush_side: float in [-1.0, 1.0]:
+			var bush_z: float = bush_side * 6.28
+			var bush_drop: float = (absf(bush_z) - 6.0) * 0.425
 			var bush_y: float = (y1 + y2) * 0.5 + 0.05 - bush_drop
-			var bush_x: float = tree_x + sin(segment_slope) * bush_drop + rng.randf_range(-3.2, 3.2)
-			_create_background_bush(Vector3(bush_x, bush_y, bush_z), rng.randf_range(0.65, 1.25))
+			var bush_x: float = tree_x + sin(segment_slope) * bush_drop
+			_create_background_bush(Vector3(bush_x, bush_y, bush_z), rng.randf_range(0.62, 0.82))
 
 
 func _build_dirt_texture() -> ImageTexture:
@@ -977,16 +980,17 @@ func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vecto
 
 
 func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
-	var tuft_count: int = rng.randi_range(8, 12)
+	var tuft_count: int = rng.randi_range(2, 3)
 	for tuft_index: int in range(tuft_count):
 		var tuft_root: Node3D = Node3D.new()
-		var tuft_z: float = side * rng.randf_range(6.15, 10.4)
-		var bank_drop: float = (absf(tuft_z) - 6.0) / 5.0 * 3.2
-		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.44, segment_length * 0.44), 0.12 - bank_drop, tuft_z)
+		var tuft_z: float = side * rng.randf_range(6.08, 6.48)
+		var bank_drop: float = (absf(tuft_z) - 6.0) * 0.425
+		var tuft_x: float = rng.randf_range(-segment_length * 0.44, segment_length * 0.44)
+		tuft_root.position = Vector3(tuft_x + sin(parent.rotation.z) * bank_drop, 0.05 - bank_drop, tuft_z)
 		tuft_root.rotation.y = rng.randf_range(-PI, PI)
 		tuft_root.scale = Vector3(rng.randf_range(0.78, 1.22), rng.randf_range(0.72, 1.28), rng.randf_range(0.78, 1.22))
 		parent.add_child(tuft_root)
-		var blade_count: int = rng.randi_range(5, 8)
+		var blade_count: int = rng.randi_range(3, 4)
 		for blade_index: int in range(blade_count):
 			var blade: MeshInstance3D = MeshInstance3D.new()
 			var blade_mesh: CylinderMesh = CylinderMesh.new()
@@ -1002,7 +1006,7 @@ func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> 
 
 
 func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) -> void:
-	var pebble_count: int = rng.randi_range(2, 4)
+	var pebble_count: int = rng.randi_range(0, 1)
 	for pebble_index: int in range(pebble_count):
 		var pebble := MeshInstance3D.new()
 		var pebble_mesh := SphereMesh.new()
@@ -1013,11 +1017,8 @@ func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) 
 		pebble_mesh.rings = 4
 		pebble.mesh = pebble_mesh
 		pebble.material_override = rock_material
-		pebble.position = Vector3(
-			rng.randf_range(-segment_length * 0.46, segment_length * 0.46),
-			pebble_radius * 0.35,
-			side * rng.randf_range(3.7, 5.8)
-		)
+		var pebble_z: float = side * rng.randf_range(4.8, 5.7)
+		pebble.position = Vector3(rng.randf_range(-segment_length * 0.46, segment_length * 0.46), pebble_radius * 0.35, pebble_z)
 		pebble.rotation = Vector3(
 			rng.randf_range(-0.35, 0.35),
 			rng.randf_range(-PI, PI),
@@ -1312,6 +1313,30 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		terrain_root.add_child(plank)
 		bridge_planks.append(plank)
 		soft_bridge_planks.append({"body": plank, "x": plank_x, "base_y": plank_base_y, "displacement": 0.0, "velocity": 0.0})
+	# Two simple textured side aprons hide the empty void immediately beneath the bridge.
+	# They are visual-only and use one quad per side, with no collision or shadow cost.
+	for side: float in [-1.0, 1.0]:
+		var apron := MeshInstance3D.new()
+		apron.name = "BridgeSideApron"
+		var apron_mesh := ArrayMesh.new()
+		var apron_arrays: Array = []
+		apron_arrays.resize(Mesh.ARRAY_MAX)
+		var apron_vertices := PackedVector3Array([
+			Vector3(-bridge_length * 0.5, -0.12, side * 3.02),
+			Vector3(bridge_length * 0.5, -0.12, side * 3.02),
+			Vector3(bridge_length * 0.5, -2.7, side * 3.02),
+			Vector3(-bridge_length * 0.5, -2.7, side * 3.02)
+		])
+		apron_arrays[Mesh.ARRAY_VERTEX] = apron_vertices
+		apron_arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+		apron_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, apron_arrays)
+		apron.mesh = apron_mesh
+		apron.material_override = terrain_side_material
+		apron.position = Vector3(start_x + bridge_length * 0.5, (start_y + end_y) * 0.5 + 0.05, 0.0)
+		apron.rotation.z = slope
+		apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		terrain_root.add_child(apron)
+
 	for i in range(bridge_planks.size() - 1):
 		for side in [-1.0, 1.0]:
 			var cable: MeshInstance3D = MeshInstance3D.new()
@@ -1565,7 +1590,25 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 	terrain_root.add_child(rock)
 
 
+func _update_nearby_terrain_bases() -> void:
+	if not is_instance_valid(vehicle):
+		return
+	var camera_center_x: float = vehicle.global_position.x
+	for base_data in nearby_terrain_bases:
+		var base_ref: Variant = base_data.get("visual")
+		if not is_instance_valid(base_ref) or base_ref.is_queued_for_deletion():
+			continue
+		var base_visual: MeshInstance3D = base_ref as MeshInstance3D
+		base_visual.visible = absf(float(base_data.get("x", 0.0)) - camera_center_x) <= 42.0
+
+
 func _cleanup_terrain(before_x: float) -> void:
+	var retained_bases: Array[Dictionary] = []
+	for base_data in nearby_terrain_bases:
+		var base_ref: Variant = base_data.get("visual")
+		if is_instance_valid(base_ref) and not base_ref.is_queued_for_deletion() and float(base_data.get("x", 0.0)) >= before_x:
+			retained_bases.append(base_data)
+	nearby_terrain_bases = retained_bases
 	for segment in terrain_root.get_children():
 		if is_instance_valid(segment) and not segment.is_queued_for_deletion() and segment.global_position.x < before_x:
 			segment.queue_free()
@@ -1932,6 +1975,7 @@ func _start_run() -> void:
 	tire_mark_timer = 0.0
 	soft_bridge_planks.clear()
 	soft_bridge_rope_segments.clear()
+	nearby_terrain_bases.clear()
 	if is_instance_valid(vehicle):
 		vehicle.queue_free()
 	next_x = -20.0
