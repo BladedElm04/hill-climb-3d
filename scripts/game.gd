@@ -662,8 +662,8 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	var visual := MeshInstance3D.new()
 	# Deep side walls continue below the playable surface as a continuous earth bank.
 	# The top remains open so the existing textured surface is still the only road face.
-	visual.mesh = _create_terrain_base_mesh(surface_length, 0.85, 12.0, 14.0)
-	visual.position.y = -0.375
+	visual.mesh = _create_terrain_base_mesh(surface_length, 6.0, 12.0, 14.0)
+	visual.position.y = -2.70
 	visual.visible = false
 	nearby_terrain_bases.append({"visual": visual, "x": midpoint.x})
 	# Render only the slab sides; the shader-driven terrain surface provides the top.
@@ -1315,34 +1315,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		terrain_root.add_child(plank)
 		bridge_planks.append(plank)
 		soft_bridge_planks.append({"body": plank, "x": plank_x, "base_y": plank_base_y, "displacement": 0.0, "velocity": 0.0})
-	# Two simple textured side aprons hide the empty void immediately beneath the bridge.
-	# They are visual-only and use one quad per side, with no collision or shadow cost.
-	for side: float in [-1.0, 1.0]:
-		var apron := MeshInstance3D.new()
-		apron.name = "BridgeSideApron"
-		var apron_mesh := ArrayMesh.new()
-		var apron_arrays: Array = []
-		apron_arrays.resize(Mesh.ARRAY_MAX)
-		var apron_vertices := PackedVector3Array([
-			Vector3(-bridge_length * 0.5, -0.12, side * 3.02),
-			Vector3(bridge_length * 0.5, -0.12, side * 3.02),
-			Vector3(bridge_length * 0.5, -2.7, side * 3.02),
-			Vector3(-bridge_length * 0.5, -2.7, side * 3.02)
-		])
-		var apron_normals := PackedVector3Array([
-			Vector3(0.0, 0.0, side), Vector3(0.0, 0.0, side),
-			Vector3(0.0, 0.0, side), Vector3(0.0, 0.0, side)
-		])
-		apron_arrays[Mesh.ARRAY_VERTEX] = apron_vertices
-		apron_arrays[Mesh.ARRAY_NORMAL] = apron_normals
-		apron_arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
-		apron_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, apron_arrays)
-		apron.mesh = apron_mesh
-		apron.material_override = terrain_side_material
-		apron.position = Vector3(start_x + bridge_length * 0.5, (start_y + end_y) * 0.5 + 0.05, 0.0)
-		apron.rotation.z = slope
-		apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		terrain_root.add_child(apron)
+	# No grass panels are attached to the bridge: keep the timber deck and open underside visually clean.
 
 	for i in range(bridge_planks.size() - 1):
 		for side in [-1.0, 1.0]:
