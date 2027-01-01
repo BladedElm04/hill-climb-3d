@@ -74,6 +74,7 @@ var coins := 0
 var run_coins := 0
 var fuel := 100.0
 var fuel_capacity := 100.0
+var next_fuel_pickup_x: float = 400.0
 var checkpoint_next := CHECKPOINT_DISTANCE
 var checkpoint_bonus := 25
 var run_active := false
@@ -575,7 +576,7 @@ func _generate_until(target_x: float) -> void:
 			var broad := sin(next_x / (48.0 - difficulty * 9.0)) * (0.34 + difficulty * 0.24)
 			var medium := sin(next_x / (15.0 - difficulty * 2.0) + 0.8) * (0.18 + difficulty * 0.12)
 			var bumps := sin(next_x / 6.8 + 1.4) * (0.08 + difficulty * 0.07)
-			var target_slope := broad + medium + bumps + rng.randf_range(-0.045, 0.045)
+			var target_slope := broad + medium + bumps + rng.randf_range(-0.022, 0.022)
 			# A repeating challenge sequence: steep climb, sharp crest, deep valley,
 			# then a steep downhill and closely spaced rolling bumps.
 			var section := fposmod(next_x, 420.0)
@@ -596,7 +597,7 @@ func _generate_until(target_x: float) -> void:
 				var approach_blend: float = approach_progress * approach_progress * (3.0 - 2.0 * approach_progress)
 				var approach_slope: float = 0.40 + difficulty * 0.10
 				target_slope = lerpf(target_slope, approach_slope, approach_blend)
-			terrain_slope = lerpf(terrain_slope, target_slope, 0.72)
+			terrain_slope = lerpf(terrain_slope, target_slope, 0.46)
 			var max_initial_grade: float = 0.58 if next_x < 180.0 else 0.78 + difficulty * 0.42
 			terrain_slope = clampf(terrain_slope, -max_initial_grade, max_initial_grade)
 			if in_soft_bridge:
@@ -638,18 +639,24 @@ func _generate_until(target_x: float) -> void:
 					var second_rock_x: float = next_x + 7.8
 					var second_rock_y: float = lerpf(terrain_y, next_y, 0.78)
 					_create_rock(second_rock_x, second_rock_y, rng.randf_range(0.18, 0.28))
-		# Coins are sparse rewards placed around demanding climbs and crests,
-		# rather than a continuous trail across every easy section.
-		if next_x > 90.0 and terrain_slope > 0.34 and rng.randf() < 0.16:
-			var coin_x: float = next_x + rng.randf_range(4.0, 7.0)
-			var coin_y: float = lerpf(terrain_y, next_y, (coin_x - next_x) / SEGMENT_LENGTH) + 1.45
-			_spawn_pickup(coin_x, coin_y, "coin")
-			if rng.randf() < 0.45:
-				_spawn_pickup(coin_x + 2.0, coin_y + 0.18, "coin")
-		if next_x > 100.0 and rng.randf() < 0.018:
-			var fuel_x := next_x + 5.0
-			var fuel_y := lerpf(terrain_y, next_y, 0.5) + 1.15
+		# Reward short clusters of coins on demanding climbs and crests.
+		# Each cluster has at most five coins arranged in a shallow arc.
+		if next_x > 90.0 and terrain_slope > 0.30 and rng.randf() < 0.22:
+			var coin_count: int = rng.randi_range(2, 5)
+			var coin_start_x: float = next_x + rng.randf_range(2.5, 4.0)
+			for coin_index in range(coin_count):
+				var coin_x: float = coin_start_x + float(coin_index) * 1.35
+				var coin_progress: float = clampf((coin_x - next_x) / SEGMENT_LENGTH, 0.0, 1.0)
+				var ground_y: float = lerpf(terrain_y, next_y, coin_progress)
+				var arc_height: float = sin(float(coin_index) / maxf(float(coin_count - 1), 1.0) * PI) * 0.38
+				_spawn_pickup(coin_x, ground_y + 1.45 + arc_height, "coin")
+		# Place fuel at predictable intervals close to the expected range limit,
+		# rather than relying on a long streak of random misses.
+		if next_x >= next_fuel_pickup_x and not in_soft_bridge:
+			var fuel_x: float = next_x + 5.0
+			var fuel_y: float = lerpf(terrain_y, next_y, 0.5) + 1.25
 			_spawn_pickup(fuel_x, fuel_y, "fuel")
+			next_fuel_pickup_x = fuel_x + rng.randf_range(420.0, 560.0)
 		terrain_y = next_y
 		next_x += SEGMENT_LENGTH
 
@@ -1310,6 +1317,8 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
+	# Extend the distant valley beneath the suspended deck so the camera never sees the world void.
+	_create_valley_backdrop(start_x, start_y, start_x + bridge_length, end_y)
 	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.01
 	var bridge_planks: Array[AnimatableBody3D] = []
 	for i in range(SOFT_BRIDGE_PLANK_COUNT):
@@ -1926,8 +1935,8 @@ func _on_pickup_collected(kind: String) -> void:
 		coins += 1
 		run_coins += 1
 	elif kind == "fuel":
-		fuel = minf(fuel_capacity, fuel + 35.0)
-		status_label.text = "FUEL +35%"
+		fuel = fuel_capacity
+		status_label.text = "FUEL FULL"
 		_animate_status_feedback(Color(0.36, 1.0, 0.42))
 	_save_game()
 	if kind == "coin":
@@ -2030,6 +2039,7 @@ func _start_run() -> void:
 	checkpoint_bonus = 25
 	fuel_capacity = 100.0 + upgrades.fuel * 18.0
 	fuel = fuel_capacity
+	next_fuel_pickup_x = 400.0
 	if is_instance_valid(fuel_bar):
 		fuel_bar.max_value = fuel_capacity
 		fuel_bar.value = fuel_capacity
