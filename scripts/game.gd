@@ -1511,7 +1511,9 @@ func _update_visual_effects(delta: float) -> void:
 		mark.mesh = mark_mesh
 		mark.material_override = tire_mark_material
 		mark.position = contact + vehicle.wheel_contact_normals[wheel_index] * 0.012
-		mark.rotation.z = mark_angle
+		var mark_forward: Vector3 = forward.slide(vehicle.wheel_contact_normals[wheel_index]).normalized()
+		var mark_side: Vector3 = mark_forward.cross(vehicle.wheel_contact_normals[wheel_index]).normalized()
+		mark.basis = Basis(mark_forward, vehicle.wheel_contact_normals[wheel_index], mark_side)
 		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		terrain_root.add_child(mark)
 		tire_mark_nodes.append(mark)
