@@ -156,7 +156,6 @@ func _physics_process(delta: float) -> void:
 			var contact_offset: Vector3 = wheel_contact_points[i] - global_position
 			var contact_velocity: Vector3 = linear_velocity + angular_velocity.cross(contact_offset)
 			var longitudinal_speed: float = contact_velocity.dot(wheel_forward)
-			var lateral_speed: float = contact_velocity.dot(wheel_right)
 			var grip: float = (0.82 + float(tire_level) * 0.16) * wheel_surface_grip[i]
 			var traction_limit: float = normal_load * grip
 			var requested_force: float = 0.0
