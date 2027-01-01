@@ -452,11 +452,6 @@ func _update_soft_bridges(delta: float) -> void:
 		cable.scale.y = rope_length * 0.5
 		retained_ropes.append(rope_data)
 	soft_bridge_rope_segments = retained_ropes
-	var retained_bridges: Array[Dictionary] = []
-	for bridge in soft_bridge_sections:
-		if float(bridge["end_x"]) >= before_x:
-			retained_bridges.append(bridge)
-	soft_bridge_sections = retained_bridges
 
 
 func _setup_environment() -> void:
@@ -1728,6 +1723,11 @@ func _cleanup_terrain(before_x: float) -> void:
 		if cable_ref.global_position.x >= before_x:
 			retained_ropes.append(rope_data)
 	soft_bridge_rope_segments = retained_ropes
+	var retained_bridges: Array[Dictionary] = []
+	for bridge in soft_bridge_sections:
+		if float(bridge["end_x"]) >= before_x:
+			retained_bridges.append(bridge)
+	soft_bridge_sections = retained_bridges
 
 func _spawn_pickup(x: float, y: float, kind: String, lane_z: float = 0.0) -> void:
 	var pickup = PickupScript.new()
