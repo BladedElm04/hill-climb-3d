@@ -984,7 +984,7 @@ func _add_ground_vertex(surface: SurfaceTool, world_position: Vector3, uv: Vecto
 
 
 func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> void:
-	var tuft_count: int = rng.randi_range(2, 3)
+	var tuft_count: int = rng.randi_range(1, 2)
 	for tuft_index: int in range(tuft_count):
 		var tuft_root: Node3D = Node3D.new()
 		var tuft_z: float = side * rng.randf_range(6.08, 6.48)
@@ -994,7 +994,7 @@ func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> 
 		tuft_root.rotation.y = rng.randf_range(-PI, PI)
 		tuft_root.scale = Vector3(rng.randf_range(0.78, 1.22), rng.randf_range(0.72, 1.28), rng.randf_range(0.78, 1.22))
 		parent.add_child(tuft_root)
-		var blade_count: int = rng.randi_range(3, 4)
+		var blade_count: int = rng.randi_range(2, 3)
 		for blade_index: int in range(blade_count):
 			var blade: MeshInstance3D = MeshInstance3D.new()
 			var blade_mesh: CylinderMesh = CylinderMesh.new()
