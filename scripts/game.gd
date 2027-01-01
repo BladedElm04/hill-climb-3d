@@ -1403,24 +1403,24 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float) -> void:
 	board_material.albedo_color = Color(1.0, 0.76, 0.12)
 	board_material.roughness = 0.82
 	var board_mesh := BoxMesh.new()
-	board_mesh.size = Vector3(0.12, 0.82, 1.48)
+	board_mesh.size = Vector3(0.12, 0.92, 1.72)
 	var board := MeshInstance3D.new()
 	board.mesh = board_mesh
 	board.material_override = board_material
-	board.position = Vector3(0.0, 1.28, 0.0)
+	board.position = Vector3(0.0, 1.30, 0.0)
 	sign_root.add_child(board)
 
 	var message := Label3D.new()
-	message.text = "PONTE\\nA FRENTE"
-	message.font_size = 42
-	message.pixel_size = 0.008
-	message.width = 1.38
+	message.text = "BRIDGE\\nAHEAD"
+	message.font_size = 56
+	message.pixel_size = 0.009
+	message.width = 1.58
 	message.modulate = Color(0.12, 0.10, 0.06)
 	message.outline_size = 5
 	message.outline_modulate = Color(1.0, 0.88, 0.38)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	message.position = Vector3(-0.066, 1.28, 0.0)
+	message.position = Vector3(-0.066, 1.30, 0.0)
 	message.rotation.y = PI / 2.0
 	sign_root.add_child(message)
 
