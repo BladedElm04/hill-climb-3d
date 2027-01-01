@@ -447,7 +447,7 @@ func _build_vehicle() -> void:
 			for tread_index in range(20):
 				var angle := TAU * float(tread_index) / 20.0
 				var tread_basis := Basis(Vector3.FORWARD, angle)
-				var tread_position := Vector3(cos(angle) * 0.355, sin(angle) * 0.355, 0.0)
+				var tread_position := Vector3(cos(angle) * 0.32, sin(angle) * 0.32, 0.0)
 				tread_batch.set_instance_transform(tread_index, Transform3D(tread_basis, tread_position))
 			var tread_visual := MultiMeshInstance3D.new()
 			tread_visual.name = "BatchedTireTread"
