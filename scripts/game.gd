@@ -237,7 +237,7 @@ func _check_bridge_lane_fall() -> void:
 		if vehicle_x >= float(bridge["start_x"]) - 1.0 and vehicle_x <= float(bridge["end_x"]) + 1.0:
 			# The timber deck is only six metres wide. Moving too far off its
 			# centreline means the wheels lose support and the run ends.
-			if absf(vehicle.global_position.z) > 2.45:
+			if absf(vehicle.global_position.z) > 1.95:
 				_end_run("FELL OFF BRIDGE")
 			return
 
@@ -442,8 +442,8 @@ func _update_soft_bridges(delta: float) -> void:
 		if cable == null or start_plank == null or end_plank == null:
 			continue
 		var side: float = float(rope_data["side"])
-		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 3.0)
-		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.08, side * 3.0)
+		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 2.2)
+		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.08, side * 2.2)
 		var rope_vector: Vector3 = rope_end - rope_start
 		var rope_length: float = rope_vector.length()
 		cable.position = (rope_start + rope_end) * 0.5
@@ -1365,7 +1365,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		plank.position = Vector3(plank_x, plank_base_y, 0.0)
 		plank.rotation.z = slope
 		var plank_mesh := BoxMesh.new()
-		plank_mesh.size = Vector3(plank_width, 0.16, 6.0)
+		plank_mesh.size = Vector3(plank_width, 0.16, 4.4)
 		var visual := MeshInstance3D.new()
 		visual.mesh = plank_mesh
 		visual.material_override = bridge_material
