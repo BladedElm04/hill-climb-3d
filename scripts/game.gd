@@ -1467,7 +1467,11 @@ func _update_visual_effects(delta: float) -> void:
 		if not is_instance_valid(splash):
 			continue
 		if wheel_is_wet[wheel_index]:
-			splash.color = Color(0.24, 0.67, 0.78, 0.92) if wheel_is_water[wheel_index] else Color(0.24, 0.15, 0.075, 0.94)
+			var droplet_color: Color = Color(0.24, 0.67, 0.78, 0.92) if wheel_is_water[wheel_index] else Color(0.24, 0.15, 0.075, 0.94)
+			splash.color = Color.WHITE
+			var splash_mesh := splash.mesh as SphereMesh
+			if is_instance_valid(splash_mesh) and splash_mesh.material is StandardMaterial3D:
+				(splash_mesh.material as StandardMaterial3D).albedo_color = droplet_color
 			splash.global_position = vehicle.wheel_contact_points[wheel_index] + vehicle.wheel_contact_normals[wheel_index] * 0.12
 		else:
 			splash.global_position = vehicle.global_position
