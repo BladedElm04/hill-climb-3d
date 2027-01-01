@@ -508,13 +508,15 @@ func _update_environment_cycle(delta: float) -> void:
 	weather_clock += delta
 	if not weather_initialized:
 		weather_initialized = true
-		weather_target = 1.0
-		rain_strength = 1.0
+		var initial_weather_roll: float = rng.randf()
+		weather_target = 1.0 if initial_weather_roll < 0.32 else (0.58 if initial_weather_roll < 0.58 else 0.0)
+		# Start clear and let the selected weather fade in naturally.
+		rain_strength = 0.0
 	if weather_clock >= 75.0:
 		weather_clock = 0.0
 		var weather_roll: float = rng.randf()
-		# Longer rainy periods are easier to notice during a normal run.
-		weather_target = 1.0 if weather_roll < 0.68 else (0.58 if weather_roll < 0.95 else 0.0)
+		# Rotate between rain, drizzle and dry spells instead of making rain almost constant.
+		weather_target = 1.0 if weather_roll < 0.32 else (0.58 if weather_roll < 0.58 else 0.0))
 	rain_strength = lerpf(rain_strength, weather_target, minf(delta * 0.42, 1.0))
 	var day_phase: float = environment_clock / 210.0
 	var sun_height: float = sin(day_phase * TAU - PI * 0.5)
