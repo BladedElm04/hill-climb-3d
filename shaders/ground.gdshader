@@ -4,7 +4,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform float trail_width = 6.0;
 uniform bool side_surface = false;
 uniform float texture_tile_scale = 0.20;
-uniform float normal_strength = 0.68;
+uniform float normal_strength = 0.24;
 
 uniform sampler2D dirt_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
