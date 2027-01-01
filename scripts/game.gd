@@ -594,9 +594,11 @@ func _generate_until(target_x: float) -> void:
 		# even when terrain is created in several smaller batches.
 		var bridge_variation: float = absf(sin(bridge_cycle_start * 0.017 + 1.3))
 		var bridge_length: float = SOFT_BRIDGE_MIN_LENGTH + float(roundi(bridge_variation * ((SOFT_BRIDGE_MAX_LENGTH - SOFT_BRIDGE_MIN_LENGTH) / 10.0))) * 10.0
-		# Choose one of the three playable lanes deterministically for each bridge.
-		# The same cycle always produces the same lane, regardless of generation batches.
-		var bridge_lane_index: int = int(absf(sin(bridge_cycle_start * 0.071 + 4.7)) * 10000.0) % 3
+		# Choose a reproducible random lane for each bridge cycle.
+		# A local seeded RNG keeps the result stable across incremental generation.
+		var bridge_lane_rng := RandomNumberGenerator.new()
+		bridge_lane_rng.seed = int(bridge_cycle_start * 7919.0) + 104729
+		var bridge_lane_index: int = bridge_lane_rng.randi_range(0, 2)
 		var bridge_lane_z: float = float(bridge_lane_index - 1) * 2.20
 		var in_soft_bridge: bool = bridge_section >= SOFT_BRIDGE_START and bridge_section < SOFT_BRIDGE_START + bridge_length
 		var in_bridge_approach: bool = next_x >= bridge_start_x - 40.0 and next_x < bridge_start_x
