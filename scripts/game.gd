@@ -1381,7 +1381,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 func _create_bridge_warning_sign(sign_x: float, ground_y: float) -> void:
 	var sign_root := Node3D.new()
 	sign_root.name = "BridgeWarningSign"
-	sign_root.position = Vector3(sign_x, ground_y, 6.8)
+	sign_root.position = Vector3(sign_x, ground_y, -6.8)
 	terrain_root.add_child(sign_root)
 
 	var post_material := StandardMaterial3D.new()
