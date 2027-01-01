@@ -150,6 +150,8 @@ func _ready() -> void:
 	terrain_side_material = ShaderMaterial.new()
 	terrain_side_material.shader = GroundShader
 	terrain_side_material.set_shader_parameter("side_surface", true)
+	terrain_side_material.set_shader_parameter("grass_albedo", grass_ground_texture)
+	terrain_side_material.set_shader_parameter("texture_tile_scale", 0.20)
 	for grass_color: Color in [Color(0.23, 0.32, 0.16), Color(0.26, 0.33, 0.17), Color(0.21, 0.29, 0.15)]:
 		var grass_material := StandardMaterial3D.new()
 		grass_material.albedo_color = grass_color
@@ -703,7 +705,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		var tree_x: float = (x1 + x2) * 0.5
 		var tree_z: float = 6.55
 		var tree_drop: float = (tree_z - 6.0) * 0.425
-		var tree_y: float = (y1 + y2) * 0.5 + 0.05 - tree_drop
+		var tree_y: float = (y1 + y2) * 0.5 + 0.05 - cos(segment_slope) * tree_drop
 		var tree_base_x: float = tree_x + sin(segment_slope) * tree_drop
 		# Sparse trees and shrubs are planted directly on the shoulder, not scattered over the slope.
 		_create_background_tree(Vector3(tree_base_x, tree_y, -tree_z), rng.randf_range(0.78, 1.02))
@@ -711,7 +713,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		for bush_side: float in [-1.0, 1.0]:
 			var bush_z: float = bush_side * 6.28
 			var bush_drop: float = (absf(bush_z) - 6.0) * 0.425
-			var bush_y: float = (y1 + y2) * 0.5 + 0.05 - bush_drop
+			var bush_y: float = (y1 + y2) * 0.5 + 0.05 - cos(segment_slope) * bush_drop
 			var bush_x: float = tree_x + sin(segment_slope) * bush_drop
 			_create_background_bush(Vector3(bush_x, bush_y, bush_z), rng.randf_range(0.62, 0.82))
 
