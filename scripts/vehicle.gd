@@ -24,6 +24,8 @@ const AIR_PITCH_DAMPING: float = 1.15
 const LANE_SPACING: float = 2.20
 const MIN_LANE_CHANGE_SPEED: float = 3.5
 const LANE_CHANGE_COOLDOWN: float = 0.30
+const MAX_ROLL_ANGULAR_SPEED: float = 3.8
+const MAX_GROUNDED_LATERAL_SPEED: float = 3.2
 
 var lane_index: int = 1
 var lane_change_cooldown: float = 0.0
@@ -98,9 +100,12 @@ func _physics_process(delta: float) -> void:
 	# Sample suspension first so lane input cannot steer the vehicle in mid-air.
 	grounded_wheels = _apply_suspension(delta)
 	var grounded: bool = grounded_wheels > 0
+	var upright_amount: float = global_basis.y.dot(Vector3.UP)
+	var upright: bool = upright_amount > 0.1
+	var grounded_upright: bool = grounded and upright
 	was_grounded = grounded
 	lane_change_cooldown = maxf(0.0, lane_change_cooldown - delta)
-	if controls_enabled and grounded and absf(linear_velocity.x) >= MIN_LANE_CHANGE_SPEED and lane_change_cooldown <= 0.0:
+	if controls_enabled and grounded_upright and absf(linear_velocity.x) >= MIN_LANE_CHANGE_SPEED and lane_change_cooldown <= 0.0:
 		if Input.is_action_just_pressed("tilt_left") and lane_index > 0:
 			lane_index -= 1
 			lane_change_cooldown = LANE_CHANGE_COOLDOWN
@@ -108,11 +113,13 @@ func _physics_process(delta: float) -> void:
 			lane_index += 1
 			lane_change_cooldown = LANE_CHANGE_COOLDOWN
 	var lane_target_z: float = float(lane_index - 1) * LANE_SPACING
-	if controls_enabled and grounded:
-		# Lateral lane assistance acts only while the tires have ground contact.
+	if controls_enabled and grounded_upright:
+		# Once the jeep is back on its wheels, guide it toward its selected
+		# lane and prevent rollover momentum from carrying it across the track.
 		var lane_error: float = lane_target_z - global_position.z
-		var lateral_acceleration: float = clampf(lane_error * 10.0 - linear_velocity.z * 4.2, -20.0, 20.0)
+		var lateral_acceleration: float = clampf(lane_error * 14.0 - linear_velocity.z * 7.0, -24.0, 24.0)
 		apply_central_force(Vector3(0.0, 0.0, lateral_acceleration * mass))
+		linear_velocity.z = clampf(linear_velocity.z, -MAX_GROUNDED_LATERAL_SPEED, MAX_GROUNDED_LATERAL_SPEED)
 	elif not controls_enabled:
 		apply_central_force(Vector3(0.0, 0.0, -linear_velocity.z * mass * 5.0))
 	var target_steering: float = clampf(-linear_velocity.z * 0.055, -0.34, 0.34)
@@ -128,8 +135,6 @@ func _physics_process(delta: float) -> void:
 	var drive_input: float = throttle - brake
 	var drive_multiplier: float = turbo_multiplier if throttle > brake else 1.0
 	var engine_force: float = (24.0 + float(engine_level) * 3.2) * drive_input * drive_multiplier
-	var upright_amount: float = global_basis.y.dot(Vector3.UP)
-	var upright: bool = upright_amount > 0.1
 	for i in range(wheel_nodes.size()):
 		# Wheel anchors are created rear axle first (negative X), then front axle.
 		var is_driven_wheel: bool = i < 2
@@ -193,8 +198,12 @@ func _physics_process(delta: float) -> void:
 	if not grounded:
 		apply_torque(Vector3(0.0, 0.0, (throttle - brake) * AIR_PITCH_TORQUE - angular_velocity.z * AIR_PITCH_DAMPING))
 	else:
-		# Keep only light rotational damping so suspension and landings can rock the chassis.
+		# Keep light pitch damping so suspension and landings can rock the chassis.
 		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 0.75))
+	if grounded_upright:
+		# A landed, upright jeep should settle instead of continuing a huge roll.
+		apply_torque(Vector3(-angular_velocity.x * 4.0, 0.0, 0.0))
+	angular_velocity.x = clampf(angular_velocity.x, -MAX_ROLL_ANGULAR_SPEED, MAX_ROLL_ANGULAR_SPEED)
 	angular_velocity.z = clampf(angular_velocity.z, -5.5, 5.5)
 
 	for i in range(wheel_nodes.size()):
