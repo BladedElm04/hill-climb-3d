@@ -230,7 +230,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _check_bridge_lane_fall() -> void:
-	if not run_active or not is_instance_valid(vehicle):
+	if not is_instance_valid(vehicle):
+		return
+	# The vehicle may roll sideways only while its chassis is over a soft bridge.
+	vehicle.bridge_roll_enabled = false
+	if not run_active:
 		return
 	var vehicle_position: Vector3 = vehicle.global_position
 	for bridge in soft_bridge_sections:
@@ -238,6 +242,7 @@ func _check_bridge_lane_fall() -> void:
 		var bridge_end: float = float(bridge["end_x"])
 		if vehicle_position.x < bridge_start - 1.0 or vehicle_position.x > bridge_end + 1.0:
 			continue
+		vehicle.bridge_roll_enabled = true
 		var bridge_length: float = maxf(bridge_end - bridge_start, 0.001)
 		var progress: float = clampf((vehicle_position.x - bridge_start) / bridge_length, 0.0, 1.0)
 		var deck_y: float = lerpf(float(bridge["start_y"]), float(bridge["end_y"]), progress)
