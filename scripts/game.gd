@@ -658,7 +658,7 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	var visual := MeshInstance3D.new()
 	# Deep side walls continue below the playable surface as a continuous earth bank.
 	# The top remains open so the existing textured surface is still the only road face.
-	visual.mesh = _create_slab_side_mesh(surface_length, 3.2, 22.0)
+	visual.mesh = _create_terrain_base_mesh(surface_length, 3.2, 12.0, 22.0)
 	visual.position.y = -1.3
 	# Render only the slab sides; the shader-driven terrain surface provides the top.
 	# Keep the original extended length exclusively for collision and safety rails.
@@ -696,13 +696,18 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 	# Trees vary in scale, foliage color and canopy spacing along the route.
 	if int(roundi(x1 / SEGMENT_LENGTH)) % 2 == 0:
 		var tree_x: float = (x1 + x2) * 0.5
-		var tree_y: float = (y1 + y2) * 0.5 - 0.1
-		# Keep trunks planted beyond the road edge, on the wider earth base.
-		_create_background_tree(Vector3(tree_x, tree_y, -7.4), rng.randf_range(0.85, 1.25))
-		_create_background_tree(Vector3(tree_x + rng.randf_range(-1.8, 1.8), tree_y, 7.4), rng.randf_range(0.72, 1.12))
+		var tree_z: float = 7.4
+		var tree_drop: float = (tree_z - 6.0) / 5.0 * 3.2
+		var tree_y: float = (y1 + y2) * 0.5 + 0.05 - tree_drop
+		# Trunks and shrubs sit on the sloped outer face of the widened base.
+		_create_background_tree(Vector3(tree_x, tree_y, -tree_z), rng.randf_range(0.85, 1.25))
+		_create_background_tree(Vector3(tree_x + rng.randf_range(-1.8, 1.8), tree_y, tree_z), rng.randf_range(0.72, 1.12))
 		for bush_index in range(2):
 			var bush_side: float = -1.0 if (bush_index == 0) else 1.0
-			_create_background_bush(Vector3(tree_x + rng.randf_range(-3.2, 3.2), tree_y - 0.04, bush_side * rng.randf_range(6.3, 10.0)), rng.randf_range(0.65, 1.25))
+			var bush_z: float = bush_side * rng.randf_range(6.3, 10.0)
+			var bush_drop: float = (absf(bush_z) - 6.0) / 5.0 * 3.2
+			var bush_y: float = (y1 + y2) * 0.5 + 0.05 - bush_drop
+			_create_background_bush(Vector3(tree_x + rng.randf_range(-3.2, 3.2), bush_y, bush_z), rng.randf_range(0.65, 1.25))
 
 
 func _build_dirt_texture() -> ImageTexture:
@@ -898,6 +903,21 @@ func _create_slab_side_mesh(length: float, height: float, width: float) -> Array
 	# The terrain start/end are outside normal gameplay view; side walls remain.
 	return surface.commit()
 
+func _create_terrain_base_mesh(length: float, height: float, top_width: float, bottom_width: float) -> ArrayMesh:
+	# The bank joins the road exactly at its 12 m top width, then widens toward
+	# the bottom to form a continuous earthen foundation instead of a floating box.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half_length: float = length * 0.5
+	var top_y: float = height * 0.5
+	var bottom_y: float = -height * 0.5
+	var top_z: float = top_width * 0.5
+	var bottom_z: float = bottom_width * 0.5
+	_add_slab_quad(surface, Vector3(-half_length, bottom_y, -bottom_z), Vector3(-half_length, top_y, -top_z), Vector3(half_length, top_y, -top_z), Vector3(half_length, bottom_y, -bottom_z), Vector3.BACK)
+	_add_slab_quad(surface, Vector3(-half_length, bottom_y, bottom_z), Vector3(half_length, bottom_y, bottom_z), Vector3(half_length, top_y, top_z), Vector3(-half_length, top_y, top_z), Vector3.FORWARD)
+	_add_slab_quad(surface, Vector3(-half_length, bottom_y, -bottom_z), Vector3(half_length, bottom_y, -bottom_z), Vector3(half_length, bottom_y, bottom_z), Vector3(-half_length, bottom_y, bottom_z), Vector3.DOWN)
+	return surface.commit()
+
 
 func _add_slab_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
 	for vertex in [a, b, c, a, c, d]:
@@ -957,7 +977,9 @@ func _create_grass_tufts(parent: Node3D, side: float, segment_length: float) -> 
 	var tuft_count: int = rng.randi_range(8, 12)
 	for tuft_index: int in range(tuft_count):
 		var tuft_root: Node3D = Node3D.new()
-		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.44, segment_length * 0.44), 0.10, side * rng.randf_range(6.15, 10.4))
+		var tuft_z: float = side * rng.randf_range(6.15, 10.4)
+		var bank_drop: float = (absf(tuft_z) - 6.0) / 5.0 * 3.2
+		tuft_root.position = Vector3(rng.randf_range(-segment_length * 0.44, segment_length * 0.44), 0.12 - bank_drop, tuft_z)
 		tuft_root.rotation.y = rng.randf_range(-PI, PI)
 		tuft_root.scale = Vector3(rng.randf_range(0.78, 1.22), rng.randf_range(0.72, 1.28), rng.randf_range(0.78, 1.22))
 		parent.add_child(tuft_root)
