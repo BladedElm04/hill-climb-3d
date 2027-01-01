@@ -974,6 +974,8 @@ func _create_ground_strip(parent: Node3D, start_left: Vector3, start_right: Vect
 	surface_instance.name = "GroundShaderSurface"
 	surface_instance.mesh = surface.commit()
 	surface_instance.material_override = material
+	# Prevent adjacent terrain strips from self-shadowing across tiny seams; the surface still receives shadows from the jeep and props.
+	surface_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(surface_instance)
 
 
@@ -1516,7 +1518,6 @@ func _update_visual_effects(delta: float) -> void:
 		return
 	tire_mark_timer = 0.11
 	var forward: Vector3 = vehicle.global_basis.x.normalized()
-	var mark_angle: float = atan2(forward.y, forward.x)
 	for wheel_index in range(vehicle.wheel_contact_points.size()):
 		if vehicle.wheel_normal_load[wheel_index] < 3.0:
 			continue
@@ -1535,7 +1536,7 @@ func _update_visual_effects(delta: float) -> void:
 		terrain_root.add_child(mark)
 		tire_mark_nodes.append(mark)
 	while tire_mark_nodes.size() > 180:
-		var oldest: MeshInstance3D = tire_mark_nodes.pop_front()
+		var oldest: Variant = tire_mark_nodes.pop_front()
 		if is_instance_valid(oldest):
 			oldest.queue_free()
 
