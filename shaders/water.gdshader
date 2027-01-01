@@ -27,5 +27,6 @@ void fragment() {
 		-cos(UV.y * wave_scale * 0.72 - UV.x * 3.0 - TIME * wave_speed * 0.78) * wave_strength,
 		1.0
 	);
-	NORMAL = normalize(NORMAL + wave_normal);
+	NORMAL_MAP = normalize(wave_normal * 0.5 + vec3(0.5, 0.5, 0.5));
+	NORMAL_MAP_DEPTH = wave_strength;
 }
