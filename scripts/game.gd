@@ -594,6 +594,10 @@ func _generate_until(target_x: float) -> void:
 		# even when terrain is created in several smaller batches.
 		var bridge_variation: float = absf(sin(bridge_cycle_start * 0.017 + 1.3))
 		var bridge_length: float = SOFT_BRIDGE_MIN_LENGTH + float(roundi(bridge_variation * ((SOFT_BRIDGE_MAX_LENGTH - SOFT_BRIDGE_MIN_LENGTH) / 10.0))) * 10.0
+		# Choose one of the three playable lanes deterministically for each bridge.
+		# The same cycle always produces the same lane, regardless of generation batches.
+		var bridge_lane_index: int = int(absf(sin(bridge_cycle_start * 0.071 + 4.7)) * 10000.0) % 3
+		var bridge_lane_z: float = float(bridge_lane_index - 1) * 2.20
 		var in_soft_bridge: bool = bridge_section >= SOFT_BRIDGE_START and bridge_section < SOFT_BRIDGE_START + bridge_length
 		var in_bridge_approach: bool = next_x >= bridge_start_x - 40.0 and next_x < bridge_start_x
 		if next_x < 70.0:
@@ -636,7 +640,7 @@ func _generate_until(target_x: float) -> void:
 			# Spawn on the first generated segment inside the bridge interval.
 			# This avoids relying on floating-point equality at one exact X value.
 			if bridge_section < SOFT_BRIDGE_START + SEGMENT_LENGTH:
-				_create_soft_bridge(next_x, terrain_y, next_y, bridge_length)
+				_create_soft_bridge(next_x, terrain_y, next_y, bridge_length, bridge_lane_z)
 		else:
 			if in_bridge_approach and next_x + SEGMENT_LENGTH >= bridge_start_x:
 				_create_bridge_transition_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
@@ -1198,7 +1202,7 @@ func _create_distant_mountain_range(world_position: Vector3, width: float, heigh
 		else:
 			_create_background_bush(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.75, 1.45))
 
-func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float) -> void:
+func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float, center_z: float = 0.0) -> void:
 	# Decorative geometry only: no collision, no effect on vehicle handling.
 	# The valley follows the route at a deep offset so even steep sections and
 	# suspended bridges have a real landscape visible beneath them.
@@ -1211,7 +1215,7 @@ func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float) -> void
 	var floor_mesh := BoxMesh.new()
 	floor_mesh.size = Vector3(Vector2(x2 - x1, y2 - y1).length() + 0.35, 0.7, 180.0)
 	valley_floor_visual.mesh = floor_mesh
-	valley_floor_visual.position = Vector3(midpoint_x, valley_y - 0.35, 0.0)
+	valley_floor_visual.position = Vector3(midpoint_x, valley_y - 0.35, center_z)
 	valley_floor_visual.rotation.z = valley_slope
 	var floor_material := StandardMaterial3D.new()
 	floor_material.albedo_color = Color(0.19, 0.25, 0.20)
@@ -1227,7 +1231,7 @@ func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float) -> void
 	var river_mesh := BoxMesh.new()
 	river_mesh.size = Vector3(x2 - x1 + 0.45, 0.055, 7.5 + absf(sin(midpoint_x * 0.018)) * 3.0)
 	river.mesh = river_mesh
-	river.position = Vector3(midpoint_x, valley_y + 0.045, sin(midpoint_x * 0.012) * 5.0)
+	river.position = Vector3(midpoint_x, valley_y + 0.045, center_z + sin(midpoint_x * 0.012) * 5.0)
 	river.rotation.z = valley_slope
 	var river_material := StandardMaterial3D.new()
 	river_material.albedo_color = Color(0.10, 0.30, 0.37, 0.88)
@@ -1351,11 +1355,11 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 			rail.add_child(rail_collision)
 
 
-func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
+func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float, lane_z: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
-	soft_bridge_sections.append({"start_x": start_x, "end_x": start_x + bridge_length, "start_y": start_y + 0.05, "end_y": end_y + 0.05})
+	soft_bridge_sections.append({"start_x": start_x, "end_x": start_x + bridge_length, "start_y": start_y + 0.05, "end_y": end_y + 0.05, "lane_z": lane_z})
 	# Extend the distant valley beneath the suspended deck so the camera never sees the world void.
-	_create_valley_backdrop(start_x, start_y, start_x + bridge_length, end_y)
+	_create_valley_backdrop(start_x, start_y, start_x + bridge_length, end_y, lane_z)
 	var plank_spacing: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT)
 	var bridge_planks: Array[AnimatableBody3D] = []
 	for i in range(SOFT_BRIDGE_PLANK_COUNT):
@@ -1372,7 +1376,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		plank.sync_to_physics = true
 		plank.collision_layer = 1
 		plank.collision_mask = 1
-		plank.position = Vector3(plank_x, plank_base_y, plank_z)
+		plank.position = Vector3(plank_x, plank_base_y, lane_z + plank_z)
 		plank.rotation.z = slope
 		var plank_mesh := BoxMesh.new()
 		plank_mesh.size = Vector3(plank_width, 0.16, 2.6)
