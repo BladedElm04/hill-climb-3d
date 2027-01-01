@@ -695,19 +695,22 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 
 	# Trees vary in scale, foliage color and canopy spacing along the route.
 	if int(roundi(x1 / SEGMENT_LENGTH)) % 2 == 0:
+		var segment_slope: float = atan2(y2 - y1, x2 - x1)
 		var tree_x: float = (x1 + x2) * 0.5
 		var tree_z: float = 7.4
 		var tree_drop: float = (tree_z - 6.0) / 5.0 * 3.2
 		var tree_y: float = (y1 + y2) * 0.5 + 0.05 - tree_drop
+		var tree_base_x: float = tree_x + sin(segment_slope) * tree_drop
 		# Trunks and shrubs sit on the sloped outer face of the widened base.
-		_create_background_tree(Vector3(tree_x, tree_y, -tree_z), rng.randf_range(0.85, 1.25))
-		_create_background_tree(Vector3(tree_x + rng.randf_range(-1.8, 1.8), tree_y, tree_z), rng.randf_range(0.72, 1.12))
+		_create_background_tree(Vector3(tree_base_x, tree_y, -tree_z), rng.randf_range(0.85, 1.25))
+		_create_background_tree(Vector3(tree_base_x + rng.randf_range(-1.8, 1.8), tree_y, tree_z), rng.randf_range(0.72, 1.12))
 		for bush_index in range(2):
 			var bush_side: float = -1.0 if (bush_index == 0) else 1.0
 			var bush_z: float = bush_side * rng.randf_range(6.3, 10.0)
 			var bush_drop: float = (absf(bush_z) - 6.0) / 5.0 * 3.2
 			var bush_y: float = (y1 + y2) * 0.5 + 0.05 - bush_drop
-			_create_background_bush(Vector3(tree_x + rng.randf_range(-3.2, 3.2), bush_y, bush_z), rng.randf_range(0.65, 1.25))
+			var bush_x: float = tree_x + sin(segment_slope) * bush_drop + rng.randf_range(-3.2, 3.2)
+			_create_background_bush(Vector3(bush_x, bush_y, bush_z), rng.randf_range(0.65, 1.25))
 
 
 func _build_dirt_texture() -> ImageTexture:
