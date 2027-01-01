@@ -85,7 +85,8 @@ func _ready() -> void:
 	can_sleep = false
 	# Lateral movement is reserved for the three arcade lanes; pitch/yaw locks remain.
 	axis_lock_linear_z = false
-	axis_lock_angular_x = true
+	# Allow natural roll when only one side of the vehicle remains supported.
+	axis_lock_angular_x = false
 	axis_lock_angular_y = true
 	_build_vehicle()
 	camera_target = global_position
@@ -94,8 +95,12 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if death_sent:
 		return
+	# Sample suspension first so lane input cannot steer the vehicle in mid-air.
+	grounded_wheels = _apply_suspension(delta)
+	var grounded: bool = grounded_wheels > 0
+	was_grounded = grounded
 	lane_change_cooldown = maxf(0.0, lane_change_cooldown - delta)
-	if controls_enabled and absf(linear_velocity.x) >= MIN_LANE_CHANGE_SPEED and lane_change_cooldown <= 0.0:
+	if controls_enabled and grounded and absf(linear_velocity.x) >= MIN_LANE_CHANGE_SPEED and lane_change_cooldown <= 0.0:
 		if Input.is_action_just_pressed("tilt_left") and lane_index > 0:
 			lane_index -= 1
 			lane_change_cooldown = LANE_CHANGE_COOLDOWN
@@ -103,21 +108,17 @@ func _physics_process(delta: float) -> void:
 			lane_index += 1
 			lane_change_cooldown = LANE_CHANGE_COOLDOWN
 	var lane_target_z: float = float(lane_index - 1) * LANE_SPACING
-	if controls_enabled:
-		# A damped lateral spring creates a controlled lane change instead of
-		# teleporting velocity; the body and suspension carry the wheels sideways.
+	if controls_enabled and grounded:
+		# Lateral lane assistance acts only while the tires have ground contact.
 		var lane_error: float = lane_target_z - global_position.z
 		var lateral_acceleration: float = clampf(lane_error * 10.0 - linear_velocity.z * 4.2, -20.0, 20.0)
 		apply_central_force(Vector3(0.0, 0.0, lateral_acceleration * mass))
-	else:
+	elif not controls_enabled:
 		apply_central_force(Vector3(0.0, 0.0, -linear_velocity.z * mass * 5.0))
 	var target_steering: float = clampf(-linear_velocity.z * 0.055, -0.34, 0.34)
 	steering_visual_angle = lerpf(steering_visual_angle, target_steering, minf(delta * 10.0, 1.0))
 	var throttle: float = Input.get_action_strength("accelerate") if controls_enabled else 0.0
 	var brake: float = Input.get_action_strength("brake") if controls_enabled else 0.0
-	grounded_wheels = _apply_suspension(delta)
-	var grounded: bool = grounded_wheels > 0
-	was_grounded = grounded
 	# Rear-wheel drive: each driven wheel gets its own spring load and grip limit.
 	slip_amount = 0.0
 	var total_slip: float = 0.0
