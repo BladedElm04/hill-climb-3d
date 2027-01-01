@@ -448,8 +448,8 @@ func _update_soft_bridges(delta: float) -> void:
 		if cable == null or start_plank == null or end_plank == null:
 			continue
 		var side: float = float(rope_data["side"])
-		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 1.6)
-		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.08, side * 1.6)
+		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 1.3)
+		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.08, side * 1.3)
 		var rope_vector: Vector3 = rope_end - rope_start
 		var rope_length: float = rope_vector.length()
 		cable.position = (rope_start + rope_end) * 0.5
@@ -1351,22 +1351,26 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 	soft_bridge_sections.append({"start_x": start_x, "end_x": start_x + bridge_length, "start_y": start_y + 0.05, "end_y": end_y + 0.05})
 	# Extend the distant valley beneath the suspended deck so the camera never sees the world void.
 	_create_valley_backdrop(start_x, start_y, start_x + bridge_length, end_y)
-	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.01
+	var plank_spacing: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT)
 	var bridge_planks: Array[AnimatableBody3D] = []
 	for i in range(SOFT_BRIDGE_PLANK_COUNT):
 		var progress: float = (float(i) + 0.5) / float(SOFT_BRIDGE_PLANK_COUNT)
 		var plank_x: float = start_x + progress * bridge_length
 		var surface_y: float = lerpf(start_y, end_y, progress) + 0.05
 		var plank_base_y: float = surface_y - 0.08
+		# Slightly varied board widths and offsets make the timber track feel hand-built.
+		# Generous overlap keeps the deck physically continuous.
+		var plank_width: float = plank_spacing * rng.randf_range(1.035, 1.12)
+		var plank_z: float = rng.randf_range(-0.025, 0.025)
 		var plank := AnimatableBody3D.new()
 		plank.name = "SoftBridgePlank_%02d" % i
 		plank.sync_to_physics = true
 		plank.collision_layer = 1
 		plank.collision_mask = 1
-		plank.position = Vector3(plank_x, plank_base_y, 0.0)
+		plank.position = Vector3(plank_x, plank_base_y, plank_z)
 		plank.rotation.z = slope
 		var plank_mesh := BoxMesh.new()
-		plank_mesh.size = Vector3(plank_width, 0.16, 3.2)
+		plank_mesh.size = Vector3(plank_width, 0.16, 2.6)
 		var visual := MeshInstance3D.new()
 		visual.mesh = plank_mesh
 		visual.material_override = bridge_material
