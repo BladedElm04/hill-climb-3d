@@ -108,7 +108,9 @@ var weather_clock: float = 0.0
 var weather_initialized: bool = false
 var weather_target: float = 0.0
 var rain_strength: float = 0.0
-var vehicle_dirt: float = 0.0
+var vehicle_mud: float = 0.0
+var vehicle_dust: float = 0.0
+var vehicle_water_stains: float = 0.0
 var backdrop_sky: ColorRect
 var backdrop_far: Polygon2D
 var backdrop_mid: Polygon2D
@@ -1425,10 +1427,10 @@ func _update_visual_effects(delta: float) -> void:
 		return
 	var speed: float = absf(vehicle.linear_velocity.x)
 	var surface_particle_color := Color(0.43, 0.29, 0.17, 0.52)
-	var wet_contact: bool = false
-	var water_contact: bool = false
 	var wheel_is_wet: Array[bool] = [false, false, false, false]
 	var wheel_is_water: Array[bool] = [false, false, false, false]
+	var mud_contact: bool = false
+	var water_contact: bool = false
 	for wheel_index in range(vehicle.wheel_contact_points.size()):
 		if vehicle.wheel_normal_load[wheel_index] <= 0.5:
 			continue
@@ -1442,22 +1444,33 @@ func _update_visual_effects(delta: float) -> void:
 				continue
 			wheel_is_wet[wheel_index] = true
 			wheel_is_water[wheel_index] = str(hazard.get("kind", "mud")) == "water"
-			wet_contact = true
-			water_contact = wheel_is_water[wheel_index]
+			if wheel_is_water[wheel_index]:
+				water_contact = true
+			else:
+				mud_contact = true
 			break
-	if wet_contact:
-		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62) if not water_contact else Color(0.20, 0.55, 0.62, 0.62)
-	# Mud gradually coats the body; rain washes it slowly and clear water cleans faster.
-	if wet_contact and water_contact:
-		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * 1.35)
-	elif wet_contact:
-		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 1.65)
+	if mud_contact:
+		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62)
+	elif water_contact:
+		surface_particle_color = Color(0.20, 0.55, 0.62, 0.62)
+	# Three independent visual layers: muddy splashes, dry dust and water residue.
+	# They can coexist and each one changes only its own opacity/color layer.
+	if mud_contact:
+		vehicle_mud = minf(1.0, vehicle_mud + delta * 1.25)
 	elif vehicle.grounded_wheels > 0:
-		vehicle_dirt = minf(1.0, vehicle_dirt + delta * 0.28)
+		vehicle_dust = minf(1.0, vehicle_dust + delta * 0.22)
+	if water_contact:
+		vehicle_water_stains = minf(1.0, vehicle_water_stains + delta * 1.45)
+		vehicle_dust = maxf(0.0, vehicle_dust - delta * 0.35)
+		vehicle_mud = maxf(0.0, vehicle_mud - delta * 0.18)
 	if rain_strength > 0.12:
-		vehicle_dirt = maxf(0.0, vehicle_dirt - delta * rain_strength * 0.025)
+		vehicle_dust = maxf(0.0, vehicle_dust - delta * rain_strength * 0.11)
+		vehicle_mud = maxf(0.0, vehicle_mud - delta * rain_strength * 0.035)
+		vehicle_water_stains = minf(1.0, vehicle_water_stains + delta * rain_strength * 0.025)
+	else:
+		vehicle_water_stains = maxf(0.0, vehicle_water_stains - delta * 0.035)
 	if vehicle.has_method("set_surface_dirt"):
-		vehicle.call("set_surface_dirt", vehicle_dirt)
+		vehicle.call("set_surface_dirt", vehicle_mud, vehicle_dust, vehicle_water_stains)
 	for wheel_index in range(mini(2, dust_particles.size())):
 		var particles: CPUParticles3D = dust_particles[wheel_index]
 		if not is_instance_valid(particles):
@@ -1913,9 +1926,11 @@ func _end_run(reason: String) -> void:
 	run_active = false
 	game_finished = true
 	# A finished run must leave the jeep clean, including the rollover state.
-	vehicle_dirt = 0.0
+	vehicle_mud = 0.0
+	vehicle_dust = 0.0
+	vehicle_water_stains = 0.0
 	if is_instance_valid(vehicle) and vehicle.has_method("set_surface_dirt"):
-		vehicle.call("set_surface_dirt", 0.0)
+		vehicle.call("set_surface_dirt", 0.0, 0.0, 0.0)
 	if is_instance_valid(reset_button):
 		reset_button.visible = false
 	coins += 0
