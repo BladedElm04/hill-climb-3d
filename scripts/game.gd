@@ -87,6 +87,7 @@ var touch_layer: CanvasLayer
 var surface_hazards: Array[Dictionary] = []
 var soft_bridge_planks: Array[Dictionary] = []
 var soft_bridge_rope_segments: Array[Dictionary] = []
+var soft_bridge_sections: Array[Dictionary] = []
 var mud_material: ShaderMaterial
 var water_material: ShaderMaterial
 var bridge_material: StandardMaterial3D
@@ -223,8 +224,22 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_soft_bridges(delta)
+	_check_bridge_lane_fall()
 	_update_vehicle_surface()
 	_update_visual_effects(delta)
+
+
+func _check_bridge_lane_fall() -> void:
+	if not run_active or not is_instance_valid(vehicle):
+		return
+	var vehicle_x: float = vehicle.global_position.x
+	for bridge in soft_bridge_sections:
+		if vehicle_x >= float(bridge["start_x"]) - 1.0 and vehicle_x <= float(bridge["end_x"]) + 1.0:
+			# The timber deck is only six metres wide. Moving too far off its
+			# centreline means the wheels lose support and the run ends.
+			if absf(vehicle.global_position.z) > 2.45:
+				_end_run("FELL OFF BRIDGE")
+			return
 
 
 func _update_vehicle_surface() -> void:
@@ -437,6 +452,11 @@ func _update_soft_bridges(delta: float) -> void:
 		cable.scale.y = rope_length * 0.5
 		retained_ropes.append(rope_data)
 	soft_bridge_rope_segments = retained_ropes
+	var retained_bridges: Array[Dictionary] = []
+	for bridge in soft_bridge_sections:
+		if float(bridge["end_x"]) >= before_x:
+			retained_bridges.append(bridge)
+	soft_bridge_sections = retained_bridges
 
 
 func _setup_environment() -> void:
@@ -635,35 +655,37 @@ func _generate_until(target_x: float) -> void:
 				var rock_progress: float = (rock_x - next_x) / SEGMENT_LENGTH
 				var rock_ground_y: float = lerpf(terrain_y, next_y, rock_progress)
 				var rock_lane: int = rng.randi_range(0, 2)
-				_create_rock(rock_x, rock_ground_y, rock_radius, float(rock_lane - 1) * 3.45)
+				_create_rock(rock_x, rock_ground_y, rock_radius, float(rock_lane - 1) * 2.20)
 				if rng.randf() < 0.24:
 					var second_rock_x: float = next_x + 7.8
 					var second_rock_y: float = lerpf(terrain_y, next_y, 0.78)
 					var second_lane: int = (rock_lane + rng.randi_range(1, 2)) % 3
-					_create_rock(second_rock_x, second_rock_y, rng.randf_range(0.18, 0.29), float(second_lane - 1) * 3.45)
+					_create_rock(second_rock_x, second_rock_y, rng.randf_range(0.18, 0.29), float(second_lane - 1) * 2.20)
 			elif rng.randf() < 0.075 + difficulty * 0.055:
 				var log_x: float = next_x + rng.randf_range(3.0, 7.0)
 				var log_progress: float = (log_x - next_x) / SEGMENT_LENGTH
 				var log_ground_y: float = lerpf(terrain_y, next_y, log_progress)
 				var log_lane: int = rng.randi_range(0, 2)
-				_create_fallen_log(log_x, log_ground_y, float(log_lane - 1) * 3.45)
+				_create_fallen_log(log_x, log_ground_y, float(log_lane - 1) * 2.20)
 		# Reward short clusters of coins on demanding climbs and crests.
 		# Each cluster has at most five coins arranged in a shallow arc.
-		if next_x > 90.0 and terrain_slope > 0.30 and rng.randf() < 0.22:
-			var coin_count: int = rng.randi_range(2, 5)
+		if next_x > 90.0 and not in_soft_bridge and rng.randf() < 0.24:
+			var coin_count: int = rng.randi_range(3, 6)
 			var coin_start_x: float = next_x + rng.randf_range(2.5, 4.0)
+			var coin_lane: int = rng.randi_range(0, 2)
 			for coin_index in range(coin_count):
-				var coin_x: float = coin_start_x + float(coin_index) * 1.35
+				var coin_x: float = coin_start_x + float(coin_index) * 1.45
 				var coin_progress: float = clampf((coin_x - next_x) / SEGMENT_LENGTH, 0.0, 1.0)
 				var ground_y: float = lerpf(terrain_y, next_y, coin_progress)
 				var arc_height: float = sin(float(coin_index) / maxf(float(coin_count - 1), 1.0) * PI) * 0.38
-				_spawn_pickup(coin_x, ground_y + 1.45 + arc_height, "coin")
+				_spawn_pickup(coin_x, ground_y + 1.45 + arc_height, "coin", float(coin_lane - 1) * 2.20)
 		# Place fuel at predictable intervals close to the expected range limit,
 		# rather than relying on a long streak of random misses.
 		if next_x >= next_fuel_pickup_x and not in_soft_bridge:
 			var fuel_x: float = next_x + 5.0
 			var fuel_y: float = lerpf(terrain_y, next_y, 0.5) + 1.25
-			_spawn_pickup(fuel_x, fuel_y, "fuel")
+			var fuel_lane: int = rng.randi_range(0, 2)
+			_spawn_pickup(fuel_x, fuel_y, "fuel", float(fuel_lane - 1) * 2.20)
 			next_fuel_pickup_x = fuel_x + rng.randf_range(420.0, 560.0)
 		terrain_y = next_y
 		next_x += SEGMENT_LENGTH
@@ -1325,6 +1347,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float) -> void:
 	var slope: float = atan2(end_y - start_y, bridge_length)
+	soft_bridge_sections.append({"start_x": start_x, "end_x": start_x + bridge_length})
 	# Extend the distant valley beneath the suspended deck so the camera never sees the world void.
 	_create_valley_backdrop(start_x, start_y, start_x + bridge_length, end_y)
 	var plank_width: float = bridge_length / float(SOFT_BRIDGE_PLANK_COUNT) + 0.01
@@ -1706,10 +1729,10 @@ func _cleanup_terrain(before_x: float) -> void:
 			retained_ropes.append(rope_data)
 	soft_bridge_rope_segments = retained_ropes
 
-func _spawn_pickup(x: float, y: float, kind: String) -> void:
+func _spawn_pickup(x: float, y: float, kind: String, lane_z: float = 0.0) -> void:
 	var pickup = PickupScript.new()
 	pickup.kind = kind
-	pickup.position = Vector3(x, y, 0.0)
+	pickup.position = Vector3(x, y, lane_z)
 	pickup.collected.connect(_on_pickup_collected)
 	pickup_root.add_child(pickup)
 
@@ -2061,6 +2084,7 @@ func _start_run() -> void:
 	tire_mark_timer = 0.0
 	soft_bridge_planks.clear()
 	soft_bridge_rope_segments.clear()
+	soft_bridge_sections.clear()
 	nearby_terrain_bases.clear()
 	if is_instance_valid(vehicle):
 		vehicle.queue_free()
