@@ -1329,7 +1329,12 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 			Vector3(bridge_length * 0.5, -2.7, side * 3.02),
 			Vector3(-bridge_length * 0.5, -2.7, side * 3.02)
 		])
+		var apron_normals := PackedVector3Array([
+			Vector3(0.0, 0.0, side), Vector3(0.0, 0.0, side),
+			Vector3(0.0, 0.0, side), Vector3(0.0, 0.0, side)
+		])
 		apron_arrays[Mesh.ARRAY_VERTEX] = apron_vertices
+		apron_arrays[Mesh.ARRAY_NORMAL] = apron_normals
 		apron_arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
 		apron_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, apron_arrays)
 		apron.mesh = apron_mesh
