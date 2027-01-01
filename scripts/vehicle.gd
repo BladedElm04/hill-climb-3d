@@ -335,19 +335,19 @@ func _build_vehicle() -> void:
 		_add_sphere_visual("RoundHeadlight", Vector3(1.545, 0.59, side * 0.58), 0.115, headlamp_material)
 		var headlight := SpotLight3D.new()
 		headlight.name = "FunctionalHeadlight"
-		headlight.position = Vector3(1.66, 0.36, side * 0.58)
+		headlight.position = Vector3(1.66, 0.52, side * 0.58)
 		# Aim the cone down onto the road from the normal driving position,
 		# while keeping enough width to illuminate nearby terrain props too.
 		headlight.light_color = Color(1.0, 0.84, 0.58)
-		headlight.light_energy = 14.0
+		headlight.light_energy = 9.5
 		headlight.spot_range = 28.0
-		headlight.spot_angle = 76.0
+		headlight.spot_angle = 58.0
 		headlight.spot_angle_attenuation = 0.8
 		headlight.shadow_enabled = false
 		headlight.light_specular = 0.12
 		headlight.visible = false
 		add_child(headlight)
-		headlight.look_at(headlight.global_position + Vector3(1.0, -0.48, 0.0), Vector3.UP)
+		headlight.look_at(headlight.global_position + Vector3(1.0, -0.18, 0.0), Vector3.UP)
 		headlight_lights.append(headlight)
 		_add_box_visual("TailLight", Vector3(0.09, 0.22, 0.16), Vector3(-1.42, 0.25, side * 0.70), dark_paint)
 
