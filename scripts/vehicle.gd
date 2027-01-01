@@ -3,7 +3,7 @@ extends RigidBody3D
 signal died(reason: String)
 
 const WHEEL_RADIUS: float = 0.36
-const VISUAL_WHEEL_RADIUS: float = 0.43
+const VISUAL_WHEEL_RADIUS: float = 0.37
 const SUSPENSION_REST_LENGTH: float = 0.62
 const SUSPENSION_MAX_LENGTH: float = 1.22
 const SUSPENSION_MIN_LENGTH: float = 0.28
@@ -31,11 +31,8 @@ var camera_target := Vector3.ZERO
 var body_visual: MeshInstance3D
 var paint_material: StandardMaterial3D
 var headlight_lights: Array[SpotLight3D] = []
-var mud_splatter_nodes: Array[MeshInstance3D] = []
-var mud_splatter_materials: Array[StandardMaterial3D] = []
-var mud_splatter_thresholds: Array[float] = []
-var mud_splatter_gains: Array[float] = []
-var mud_splatter_max_alpha: Array[float] = []
+var dirt_layer_nodes: Array[MultiMeshInstance3D] = []
+var dirt_layer_materials: Array[StandardMaterial3D] = []
 var surface_dirt: float = 0.0
 var engine_level := 0
 var suspension_level := 0
@@ -445,10 +442,11 @@ func _build_vehicle() -> void:
 				var angle := TAU * float(tread_index) / 20.0
 				var tread := MeshInstance3D.new()
 				var tread_mesh := BoxMesh.new()
-				tread_mesh.size = Vector3(0.145, 0.105, 0.39)
+				tread_mesh.size = Vector3(0.125, 0.075, 0.34)
 				tread.mesh = tread_mesh
 				tread.material_override = tread_material
-				tread.position = Vector3(cos(angle) * 0.414, sin(angle) * 0.414, 0.0)
+				tread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				tread.position = Vector3(cos(angle) * 0.355, sin(angle) * 0.355, 0.0)
 				tread.rotation.z = angle
 				wheel_pivot.add_child(tread)
 			# Both sidewalls receive a raised ring and a simple steel rim.
@@ -458,7 +456,8 @@ func _build_vehicle() -> void:
 				_add_cylinder_visual("WheelHub", Vector3(0.0, 0.0, side * 0.222), 0.105, 0.055, hub_material, wheel_pivot)
 				for lug_index in range(6):
 					var lug_angle := TAU * float(lug_index) / 6.0
-					_add_sphere_visual("WheelLug", Vector3(cos(lug_angle) * 0.17, sin(lug_angle) * 0.17, side * 0.225), 0.022, hub_material, wheel_pivot)
+					var lug := _add_sphere_visual("WheelLug", Vector3(cos(lug_angle) * 0.17, sin(lug_angle) * 0.17, side * 0.225), 0.022, hub_material, wheel_pivot)
+				lug.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			wheel_nodes.append(wheel_pivot)
 
 	# Visible suspension assemblies: dark dampers with exposed steel coil springs.
@@ -544,24 +543,55 @@ func _update_suspension_visuals() -> void:
 
 
 func _create_mud_splatter_visuals() -> void:
-	# Shared panel layout, with independent mud, dust and water-residue materials.
-	# Each layer has its own deterministic patch distribution and activation profile.
-	var splatter_rng := RandomNumberGenerator.new()
-	splatter_rng.seed = 817263
-	for side: float in [-1.0, 1.0]:
-		for i in range(22):
-			var patch_position := Vector3(splatter_rng.randf_range(-1.34, 1.34), splatter_rng.randf_range(-0.04, 0.61), side * 0.752)
-			var patch_scale := Vector3(splatter_rng.randf_range(0.055, 0.22), splatter_rng.randf_range(0.025, 0.13), 0.012)
-			_add_mud_patch(patch_position, patch_scale, splatter_rng.randf_range(-0.8, 0.8), splatter_rng)
-	for i in range(18):
-		var patch_position := Vector3(splatter_rng.randf_range(0.38, 1.36), 0.705, splatter_rng.randf_range(-0.66, 0.66))
-		var patch_scale := Vector3(splatter_rng.randf_range(0.045, 0.18), 0.012, splatter_rng.randf_range(0.035, 0.14))
-		_add_mud_patch(patch_position, patch_scale, splatter_rng.randf_range(-0.5, 0.5), splatter_rng)
-	for panel_x: float in [1.57, -1.50]:
-		for i in range(8):
-			var patch_position := Vector3(panel_x, splatter_rng.randf_range(0.16, 0.55), splatter_rng.randf_range(-0.48, 0.48))
-			var patch_scale := Vector3(0.012, splatter_rng.randf_range(0.035, 0.11), splatter_rng.randf_range(0.035, 0.10))
-			_add_mud_patch(patch_position, patch_scale, splatter_rng.randf_range(-0.6, 0.6), splatter_rng)
+	# Three batched surface layers replace dozens of transparent patch meshes.
+	# Every instance is flush with a real body panel; none is suspended in space.
+	var patch_rng := RandomNumberGenerator.new()
+	patch_rng.seed = 817263
+	var layer_colors: Array[Color] = [
+		Color(0.24, 0.12, 0.055, 0.0),
+		Color(0.62, 0.49, 0.31, 0.0),
+		Color(0.10, 0.19, 0.21, 0.0)
+	]
+	for layer_index in range(3):
+		var layer_mesh := SphereMesh.new()
+		layer_mesh.radial_segments = 8
+		layer_mesh.rings = 4
+		layer_mesh.radius = 1.0
+		layer_mesh.height = 2.0
+		var layer_material := StandardMaterial3D.new()
+		layer_material.albedo_color = layer_colors[layer_index]
+		layer_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		layer_material.roughness = 1.0 if layer_index != 2 else 0.42
+		layer_material.metallic = 0.0
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = layer_mesh
+		batch.instance_count = 26
+		var instance_index := 0
+		for side: float in [-1.0, 1.0]:
+			for patch_index in range(10):
+				var patch_x := patch_rng.randf_range(-0.64, 0.64)
+				var patch_y := patch_rng.randf_range(0.08, 0.47)
+				var patch_scale := Vector3(patch_rng.randf_range(0.07, 0.19), patch_rng.randf_range(0.035, 0.10), 0.006)
+				patch_scale *= 1.0 if layer_index == 0 else (0.78 if layer_index == 1 else 0.58)
+				var patch_transform := Transform3D(Basis.from_scale(patch_scale), Vector3(patch_x, patch_y, side * 0.626))
+				batch.set_instance_transform(instance_index, patch_transform)
+				instance_index += 1
+		for patch_index in range(6):
+			var hood_x := patch_rng.randf_range(0.48, 1.31)
+			var hood_z := patch_rng.randf_range(-0.65, 0.65)
+			var hood_scale := Vector3(patch_rng.randf_range(0.06, 0.16), 0.006, patch_rng.randf_range(0.045, 0.13))
+			hood_scale *= 1.0 if layer_index == 0 else (0.78 if layer_index == 1 else 0.58)
+			batch.set_instance_transform(instance_index, Transform3D(Basis.from_scale(hood_scale), Vector3(hood_x, 0.696, hood_z)))
+			instance_index += 1
+		var layer_node := MultiMeshInstance3D.new()
+		layer_node.name = "VehicleDirtLayer%d" % layer_index
+		layer_node.multimesh = batch
+		layer_node.material_override = layer_material
+		layer_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(layer_node)
+		dirt_layer_nodes.append(layer_node)
+		dirt_layer_materials.append(layer_material)
 
 
 func _add_mud_patch(patch_position: Vector3, patch_scale: Vector3, patch_rotation: float, splatter_rng: RandomNumberGenerator) -> void:
@@ -599,17 +629,12 @@ func _add_mud_patch(patch_position: Vector3, patch_scale: Vector3, patch_rotatio
 
 func set_surface_dirt(mud_amount: float, dust_amount: float = 0.0, water_amount: float = 0.0) -> void:
 	var layer_amounts: Array[float] = [clampf(mud_amount, 0.0, 1.0), clampf(dust_amount, 0.0, 1.0), clampf(water_amount, 0.0, 1.0)]
-	for i in range(mud_splatter_nodes.size()):
-		var patch_material := mud_splatter_materials[i]
-		var patch_alpha: float = clampf(
-			(layer_amounts[i % 3] - mud_splatter_thresholds[i]) * mud_splatter_gains[i],
-			0.0,
-			mud_splatter_max_alpha[i]
-		)
-		var patch_color: Color = patch_material.albedo_color
-		patch_color.a = patch_alpha
-		patch_material.albedo_color = patch_color
-		mud_splatter_nodes[i].visible = patch_alpha > 0.025
+	for layer_index in range(mini(3, dirt_layer_materials.size())):
+		var layer_alpha: float = clampf((layer_amounts[layer_index] - 0.025) * 0.78, 0.0, 0.68)
+		var layer_color: Color = dirt_layer_materials[layer_index].albedo_color
+		layer_color.a = layer_alpha
+		dirt_layer_materials[layer_index].albedo_color = layer_color
+		dirt_layer_nodes[layer_index].visible = layer_alpha > 0.02
 
 
 func set_headlights_enabled(enabled: bool) -> void:
