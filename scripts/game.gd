@@ -19,7 +19,7 @@ const RockNormal = preload("res://assets/textures/pbr_ground/rock_normal.png")
 const RockRoughness = preload("res://assets/textures/pbr_ground/rock_roughness.png")
 const SEGMENT_LENGTH := 10.0
 const GENERATE_AHEAD := 115.0
-const KEEP_BEHIND := 500.0
+const KEEP_BEHIND := 190.0
 const CHECKPOINT_DISTANCE := 500.0
 # Enable temporarily to replay the same procedural terrain and pickup layout.
 const PHYSICS_TEST_MODE: bool = false
@@ -479,7 +479,7 @@ func _setup_environment() -> void:
 	rain_particles = CPUParticles3D.new()
 	rain_particles.name = "RainWeather"
 	rain_particles.visibility_aabb = AABB(Vector3(-22.0, -14.0, -10.0), Vector3(44.0, 30.0, 20.0))
-	rain_particles.amount = 320
+	rain_particles.amount = 420
 	rain_particles.lifetime = 0.85
 	rain_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	rain_particles.emission_box_extents = Vector3(17.0, 0.1, 7.0)
@@ -488,8 +488,8 @@ func _setup_environment() -> void:
 	rain_particles.initial_velocity_min = 19.0
 	rain_particles.initial_velocity_max = 25.0
 	rain_particles.gravity = Vector3(0.0, -3.0, 0.0)
-	rain_particles.scale_amount_min = 0.025
-	rain_particles.scale_amount_max = 0.045
+	rain_particles.scale_amount_min = 0.12
+	rain_particles.scale_amount_max = 0.18
 	rain_particles.color = Color(0.76, 0.86, 0.98, 0.88)
 	var rain_streak_mesh := BoxMesh.new()
 	rain_streak_mesh.size = Vector3(0.025, 0.62, 0.025)
@@ -551,7 +551,6 @@ func _update_environment_cycle(delta: float) -> void:
 		rain_particles.emitting = rain_strength > 0.12
 		if is_instance_valid(vehicle):
 			rain_particles.global_position = vehicle.global_position + Vector3(0.0, 7.5, 0.0)
-		rain_particles.amount = 100 + int(rain_strength * 620.0)
 
 
 func _generate_until(target_x: float) -> void:
@@ -875,7 +874,7 @@ func _build_terrain_material(trail_width: float) -> ShaderMaterial:
 	material.set_shader_parameter("dirt_roughness", dirt_roughness_texture)
 	material.set_shader_parameter("grass_roughness", grass_roughness_texture)
 	material.set_shader_parameter("texture_tile_scale", 0.20)
-	material.set_shader_parameter("normal_strength", 0.68)
+	material.set_shader_parameter("normal_strength", 0.24)
 	return material
 
 
@@ -963,12 +962,13 @@ func _create_ground_strip(parent: Node3D, start_left: Vector3, start_right: Vect
 	# generated segments. Shared endpoint positions now match exactly in 3D.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Reverse triangle winding so the generated top faces point upward. UVs stay attached to each vertex.
 	_add_ground_vertex(surface, start_left, Vector2(texture_start_x, -6.0), surface_normal)
+	_add_ground_vertex(surface, end_right, Vector2(texture_end_x, 6.0), surface_normal)
 	_add_ground_vertex(surface, start_right, Vector2(texture_start_x, 6.0), surface_normal)
-	_add_ground_vertex(surface, end_right, Vector2(texture_end_x, 6.0), surface_normal)
 	_add_ground_vertex(surface, start_left, Vector2(texture_start_x, -6.0), surface_normal)
-	_add_ground_vertex(surface, end_right, Vector2(texture_end_x, 6.0), surface_normal)
 	_add_ground_vertex(surface, end_left, Vector2(texture_end_x, -6.0), surface_normal)
+	_add_ground_vertex(surface, end_right, Vector2(texture_end_x, 6.0), surface_normal)
 	surface.generate_tangents()
 	var surface_instance := MeshInstance3D.new()
 	surface_instance.name = "GroundShaderSurface"
@@ -1453,19 +1453,20 @@ func _update_visual_effects(delta: float) -> void:
 		surface_particle_color = Color(0.16, 0.20, 0.16, 0.62)
 	elif water_contact:
 		surface_particle_color = Color(0.20, 0.55, 0.62, 0.62)
-	# Three independent visual layers: muddy splashes, dry dust and water residue.
-	# They can coexist and each one changes only its own opacity/color layer.
+	# Dirt only accumulates while the jeep is actually moving on dry ground.
 	if mud_contact:
 		vehicle_mud = minf(1.0, vehicle_mud + delta * 1.25)
-	elif vehicle.grounded_wheels > 0:
-		vehicle_dust = minf(1.0, vehicle_dust + delta * 0.22)
+	elif water_contact:
+		vehicle_mud = maxf(0.0, vehicle_mud - delta * 0.18)
+	elif rain_strength > 0.12:
+		vehicle_mud = maxf(0.0, vehicle_mud - delta * rain_strength * 0.035)
+	if not mud_contact and not water_contact and rain_strength <= 0.12 and vehicle.grounded_wheels > 0 and speed > 2.0:
+		vehicle_dust = minf(1.0, vehicle_dust + delta * 0.075)
+	else:
+		vehicle_dust = maxf(0.0, vehicle_dust - delta * (0.18 + rain_strength * 0.45 + (0.35 if water_contact else 0.0)))
 	if water_contact:
 		vehicle_water_stains = minf(1.0, vehicle_water_stains + delta * 1.45)
-		vehicle_dust = maxf(0.0, vehicle_dust - delta * 0.35)
-		vehicle_mud = maxf(0.0, vehicle_mud - delta * 0.18)
-	if rain_strength > 0.12:
-		vehicle_dust = maxf(0.0, vehicle_dust - delta * rain_strength * 0.11)
-		vehicle_mud = maxf(0.0, vehicle_mud - delta * rain_strength * 0.035)
+	elif rain_strength > 0.12:
 		vehicle_water_stains = minf(1.0, vehicle_water_stains + delta * rain_strength * 0.025)
 	else:
 		vehicle_water_stains = maxf(0.0, vehicle_water_stains - delta * 0.035)
@@ -1479,16 +1480,15 @@ func _update_visual_effects(delta: float) -> void:
 		particles.color = surface_particle_color
 		if has_contact:
 			particles.global_position = vehicle.wheel_contact_points[wheel_index] + vehicle.wheel_contact_normals[wheel_index] * 0.08
-		particles.emitting = has_contact and speed > 2.0
+		particles.emitting = has_contact and speed > 2.0 and not mud_contact and not water_contact and rain_strength < 0.18
 	for wheel_index in range(mini(4, splash_particles.size())):
 		var splash: CPUParticles3D = splash_particles[wheel_index]
 		if not is_instance_valid(splash):
 			continue
 		if wheel_is_wet[wheel_index]:
 			var droplet_color: Color = Color(0.24, 0.67, 0.78, 0.92) if wheel_is_water[wheel_index] else Color(0.24, 0.15, 0.075, 0.94)
-			splash.color = Color.WHITE
 			var splash_mesh := splash.mesh as SphereMesh
-			if is_instance_valid(splash_mesh) and splash_mesh.material is StandardMaterial3D:
+			if splash_mesh != null and splash_mesh.material is StandardMaterial3D:
 				(splash_mesh.material as StandardMaterial3D).albedo_color = droplet_color
 			splash.global_position = vehicle.wheel_contact_points[wheel_index] + vehicle.wheel_contact_normals[wheel_index] * 0.12
 		else:
@@ -1503,13 +1503,14 @@ func _update_visual_effects(delta: float) -> void:
 	for wheel_index in range(vehicle.wheel_contact_points.size()):
 		if vehicle.wheel_normal_load[wheel_index] < 3.0:
 			continue
-		var contact: Vector3 = vehicle.wheel_contact_points[wheel_index]
+		# wheel_contact_points stores the wheel centre; place the mark at the actual ground contact.
+		var contact: Vector3 = vehicle.wheel_contact_points[wheel_index] - vehicle.wheel_contact_normals[wheel_index] * 0.36
 		var mark := MeshInstance3D.new()
 		var mark_mesh := BoxMesh.new()
-		mark_mesh.size = Vector3(0.72, 0.012, 0.13)
+		mark_mesh.size = Vector3(0.72, 0.008, 0.13)
 		mark.mesh = mark_mesh
 		mark.material_override = tire_mark_material
-		mark.position = contact + vehicle.wheel_contact_normals[wheel_index] * 0.025
+		mark.position = contact + vehicle.wheel_contact_normals[wheel_index] * 0.012
 		mark.rotation.z = mark_angle
 		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		terrain_root.add_child(mark)
@@ -1518,6 +1519,7 @@ func _update_visual_effects(delta: float) -> void:
 		var oldest: MeshInstance3D = tire_mark_nodes.pop_front()
 		if is_instance_valid(oldest):
 			oldest.queue_free()
+
 
 func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 	# Mix rounded stones with angular chunks and low, faceted boulders.
@@ -1726,41 +1728,46 @@ func _setup_dust_particles() -> void:
 	for wheel_index in range(2):
 		var particles := CPUParticles3D.new()
 		particles.name = "RearWheelDust%d" % wheel_index
-		particles.amount = 48
-		particles.lifetime = 0.62
+		particles.amount = 36
+		particles.lifetime = 0.72
 		particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		particles.emission_sphere_radius = 0.28
+		particles.emission_sphere_radius = 0.22
 		particles.direction = Vector3(-1.0, 0.42, 0.0)
 		particles.spread = 34.0
-		particles.initial_velocity_min = 1.0
-		particles.initial_velocity_max = 3.2
-		particles.gravity = Vector3(0.0, -2.2, 0.0)
+		particles.initial_velocity_min = 0.8
+		particles.initial_velocity_max = 2.8
+		particles.gravity = Vector3(0.0, -1.5, 0.0)
 		particles.damping_min = 0.8
 		particles.damping_max = 1.8
 		particles.scale_amount_min = 0.45
-		particles.scale_amount_max = 1.25
+		particles.scale_amount_max = 1.15
 		particles.color = Color(0.43, 0.29, 0.17, 0.52)
 		var dust_mesh := SphereMesh.new()
 		dust_mesh.radius = 0.075
 		dust_mesh.height = 0.15
 		dust_mesh.radial_segments = 6
 		dust_mesh.rings = 4
+		var dust_material := StandardMaterial3D.new()
+		dust_material.albedo_color = Color(1.0, 1.0, 1.0, 0.72)
+		dust_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dust_material.vertex_color_use_as_albedo = true
+		dust_material.roughness = 1.0
+		dust_mesh.material = dust_material
 		particles.mesh = dust_mesh
 		particles.position = Vector3(-1.125, -0.60, -0.68 if wheel_index == 0 else 0.68)
 		particles.local_coords = false
 		particles.emitting = false
 		vehicle.add_child(particles)
 		dust_particles.append(particles)
-
 	# Separate droplet emitters create visible splashes only when a tire enters mud or water.
 	for wheel_index in range(4):
 		var splash := CPUParticles3D.new()
 		splash.name = "WheelSurfaceSplash%d" % wheel_index
 		splash.visibility_aabb = AABB(Vector3(-2.5, -2.5, -2.5), Vector3(5.0, 5.0, 5.0))
-		splash.amount = 42
+		splash.amount = 30
 		splash.lifetime = 0.48
 		splash.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		splash.emission_sphere_radius = 0.20
+		splash.emission_sphere_radius = 0.16
 		splash.direction = Vector3(-0.35, 0.9, 0.0)
 		splash.spread = 48.0
 		splash.initial_velocity_min = 2.2
@@ -1787,6 +1794,7 @@ func _setup_dust_particles() -> void:
 		splash.position = Vector3.ZERO
 		vehicle.add_child(splash)
 		splash_particles.append(splash)
+
 
 func _apply_upgrades() -> void:
 	if not is_instance_valid(vehicle):
@@ -1925,6 +1933,13 @@ func _end_run(reason: String) -> void:
 		return
 	run_active = false
 	game_finished = true
+	if is_instance_valid(vehicle):
+		vehicle.controls_enabled = false
+	for particles in dust_particles:
+		if is_instance_valid(particles): particles.emitting = false
+	for particles in splash_particles:
+		if is_instance_valid(particles): particles.emitting = false
+	if is_instance_valid(rain_particles): rain_particles.emitting = false
 	# A finished run must leave the jeep clean, including the rollover state.
 	vehicle_mud = 0.0
 	vehicle_dust = 0.0
