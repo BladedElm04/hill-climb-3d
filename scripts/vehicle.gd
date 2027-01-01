@@ -24,8 +24,6 @@ const AIR_PITCH_DAMPING: float = 1.15
 const LANE_SPACING: float = 2.20
 const MIN_LANE_CHANGE_SPEED: float = 3.5
 const LANE_CHANGE_COOLDOWN: float = 0.30
-const MAX_ROLL_ANGULAR_SPEED: float = 3.8
-const MAX_GROUNDED_LATERAL_SPEED: float = 3.2
 
 var lane_index: int = 1
 var lane_change_cooldown: float = 0.0
@@ -53,6 +51,7 @@ var wheel_normal_load: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var wheel_contact_points: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var wheel_contact_normals: Array[Vector3] = [Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]
 var controls_enabled: bool = false
+var bridge_roll_enabled: bool = false
 var last_ground_normal := Vector3.UP
 var grounded_wheels := 0
 var slip_amount := 0.0
@@ -87,8 +86,9 @@ func _ready() -> void:
 	can_sleep = false
 	# Lateral movement is reserved for the three arcade lanes; pitch/yaw locks remain.
 	axis_lock_linear_z = false
-	# Allow natural roll when only one side of the vehicle remains supported.
-	axis_lock_angular_x = false
+	# Keep the arcade vehicle upright everywhere; the bridge alone enables
+	# lateral rollover because its narrow deck is a deliberate hazard.
+	axis_lock_angular_x = true
 	axis_lock_angular_y = true
 	_build_vehicle()
 	camera_target = global_position
@@ -103,6 +103,8 @@ func _physics_process(delta: float) -> void:
 	var upright_amount: float = global_basis.y.dot(Vector3.UP)
 	var upright: bool = upright_amount > 0.1
 	var grounded_upright: bool = grounded and upright
+	# Lateral roll is a bridge-only hazard, never part of ordinary driving.
+	axis_lock_angular_x = not bridge_roll_enabled
 	was_grounded = grounded
 	lane_change_cooldown = maxf(0.0, lane_change_cooldown - delta)
 	if controls_enabled and grounded_upright and absf(linear_velocity.x) >= MIN_LANE_CHANGE_SPEED and lane_change_cooldown <= 0.0:
@@ -113,13 +115,11 @@ func _physics_process(delta: float) -> void:
 			lane_index += 1
 			lane_change_cooldown = LANE_CHANGE_COOLDOWN
 	var lane_target_z: float = float(lane_index - 1) * LANE_SPACING
-	if controls_enabled and grounded_upright:
-		# Once the jeep is back on its wheels, guide it toward its selected
-		# lane and prevent rollover momentum from carrying it across the track.
+	if controls_enabled and grounded:
+		# Simple arcade lane assistance; there is no lateral steering input in air.
 		var lane_error: float = lane_target_z - global_position.z
-		var lateral_acceleration: float = clampf(lane_error * 14.0 - linear_velocity.z * 7.0, -24.0, 24.0)
+		var lateral_acceleration: float = clampf(lane_error * 10.0 - linear_velocity.z * 4.2, -20.0, 20.0)
 		apply_central_force(Vector3(0.0, 0.0, lateral_acceleration * mass))
-		linear_velocity.z = clampf(linear_velocity.z, -MAX_GROUNDED_LATERAL_SPEED, MAX_GROUNDED_LATERAL_SPEED)
 	elif not controls_enabled:
 		apply_central_force(Vector3(0.0, 0.0, -linear_velocity.z * mass * 5.0))
 	var target_steering: float = clampf(-linear_velocity.z * 0.055, -0.34, 0.34)
@@ -149,10 +149,6 @@ func _physics_process(delta: float) -> void:
 			var lateral_speed: float = contact_velocity.dot(wheel_right)
 			var grip: float = (0.82 + float(tire_level) * 0.16) * wheel_surface_grip[i]
 			var traction_limit: float = normal_load * grip
-			# Tire side grip counters unwanted sideways travel after a landing or
-			# partial rollover, but only while this wheel is actually on the road.
-			var lateral_force: float = clampf(-lateral_speed * normal_load * 1.65, -traction_limit * 0.82, traction_limit * 0.82)
-			apply_force(wheel_right * lateral_force, contact_offset)
 			var requested_force: float = 0.0
 			if is_driven_wheel:
 				requested_force = engine_force * 0.5
@@ -200,10 +196,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		# Keep light pitch damping so suspension and landings can rock the chassis.
 		apply_torque(Vector3(0.0, 0.0, -angular_velocity.z * 0.75))
-	if grounded_upright:
-		# A landed, upright jeep should settle instead of continuing a huge roll.
-		apply_torque(Vector3(-angular_velocity.x * 4.0, 0.0, 0.0))
-	angular_velocity.x = clampf(angular_velocity.x, -MAX_ROLL_ANGULAR_SPEED, MAX_ROLL_ANGULAR_SPEED)
 	angular_velocity.z = clampf(angular_velocity.z, -5.5, 5.5)
 
 	for i in range(wheel_nodes.size()):
