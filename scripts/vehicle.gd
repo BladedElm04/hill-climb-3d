@@ -33,6 +33,9 @@ var paint_material: StandardMaterial3D
 var headlight_lights: Array[SpotLight3D] = []
 var mud_splatter_nodes: Array[MeshInstance3D] = []
 var mud_splatter_materials: Array[StandardMaterial3D] = []
+var mud_splatter_thresholds: Array[float] = []
+var mud_splatter_gains: Array[float] = []
+var mud_splatter_max_alpha: Array[float] = []
 var surface_dirt: float = 0.0
 var engine_level := 0
 var suspension_level := 0
@@ -540,58 +543,101 @@ func _update_suspension_visuals() -> void:
 
 
 func _create_mud_splatter_visuals() -> void:
-	# Individual translucent mud patches preserve the jeep's original paint instead of tinting the whole body.
+	# Many independent deposits are placed on different body panels. Each patch
+	# has its own activation threshold, opacity and brown tone, avoiding a uniform
+	# dark overlay as the jeep accumulates dirt.
 	var splatter_rng := RandomNumberGenerator.new()
 	splatter_rng.seed = 817263
 	for side: float in [-1.0, 1.0]:
-		for i in range(15):
-			var patch := MeshInstance3D.new()
-			patch.name = "MudSplatter"
-			var patch_mesh := SphereMesh.new()
-			patch_mesh.radial_segments = 10
-			patch_mesh.rings = 6
-			patch_mesh.radius = 1.0
-			patch_mesh.height = 2.0
-			patch.mesh = patch_mesh
-			var material := StandardMaterial3D.new()
-			material.albedo_color = Color(0.22, 0.115, 0.052, 0.0)
-			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			material.roughness = 1.0
-			patch.material_override = material
-			patch.position = Vector3(splatter_rng.randf_range(-1.22, 1.18), splatter_rng.randf_range(-0.04, 0.35), side * 0.752)
-			patch.scale = Vector3(splatter_rng.randf_range(0.07, 0.19), splatter_rng.randf_range(0.035, 0.105), 0.012)
-			add_child(patch)
-			mud_splatter_nodes.append(patch)
-			mud_splatter_materials.append(material)
-	for i in range(10):
-		var patch := MeshInstance3D.new()
-		patch.name = "MudSplatterHood"
-		var patch_mesh := SphereMesh.new()
-		patch_mesh.radial_segments = 10
-		patch_mesh.rings = 6
-		patch.mesh = patch_mesh
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.22, 0.115, 0.052, 0.0)
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.roughness = 1.0
-		patch.material_override = material
-		patch.position = Vector3(splatter_rng.randf_range(0.48, 1.30), 0.705, splatter_rng.randf_range(-0.62, 0.62))
-		patch.scale = Vector3(splatter_rng.randf_range(0.06, 0.16), 0.012, splatter_rng.randf_range(0.045, 0.12))
-		add_child(patch)
-		mud_splatter_nodes.append(patch)
-		mud_splatter_materials.append(material)
+		for i in range(22):
+			var patch_position := Vector3(
+				splatter_rng.randf_range(-1.34, 1.34),
+				splatter_rng.randf_range(-0.04, 0.61),
+				side * 0.752
+			)
+			var patch_scale := Vector3(
+				splatter_rng.randf_range(0.055, 0.22),
+				splatter_rng.randf_range(0.025, 0.13),
+				0.012
+			)
+			_add_mud_patch(patch_position, patch_scale, splatter_rng.randf_range(-0.8, 0.8), splatter_rng)
 
+	# Irregular deposits on the hood, with different sizes and spacing.
+	for i in range(18):
+		var patch_position := Vector3(
+			splatter_rng.randf_range(0.38, 1.36),
+			0.705,
+			splatter_rng.randf_range(-0.66, 0.66)
+		)
+		var patch_scale := Vector3(
+			splatter_rng.randf_range(0.045, 0.18),
+			0.012,
+			splatter_rng.randf_range(0.035, 0.14)
+		)
+		_add_mud_patch(patch_position, patch_scale, splatter_rng.randf_range(-0.5, 0.5), splatter_rng)
+
+	# A few small splashes reach the front grille and rear panel as the tires spin.
+	for panel_x: float in [1.57, -1.50]:
+		for i in range(8):
+			var patch_position := Vector3(
+				panel_x,
+				splatter_rng.randf_range(0.16, 0.55),
+				splatter_rng.randf_range(-0.48, 0.48)
+			)
+			var patch_scale := Vector3(
+				0.012,
+				splatter_rng.randf_range(0.035, 0.11),
+				splatter_rng.randf_range(0.035, 0.10)
+			)
+			_add_mud_patch(patch_position, patch_scale, splatter_rng.randf_range(-0.6, 0.6), splatter_rng)
+
+
+func _add_mud_patch(patch_position: Vector3, patch_scale: Vector3, patch_rotation: float, splatter_rng: RandomNumberGenerator) -> void:
+	var patch := MeshInstance3D.new()
+	patch.name = "MudSplatter"
+	var patch_mesh := SphereMesh.new()
+	patch_mesh.radial_segments = 10
+	patch_mesh.rings = 6
+	patch_mesh.radius = 1.0
+	patch_mesh.height = 2.0
+	patch.mesh = patch_mesh
+	var mud_palette: Array[Color] = [
+		Color(0.20, 0.105, 0.045, 0.0),
+		Color(0.28, 0.145, 0.065, 0.0),
+		Color(0.16, 0.085, 0.040, 0.0),
+		Color(0.34, 0.19, 0.085, 0.0),
+		Color(0.24, 0.13, 0.075, 0.0)
+	]
+	var material := StandardMaterial3D.new()
+	material.albedo_color = mud_palette[splatter_rng.randi_range(0, mud_palette.size() - 1)]
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.roughness = 1.0
+	patch.material_override = material
+	patch.position = patch_position
+	patch.scale = patch_scale
+	patch.rotation.z = patch_rotation
+	patch.rotation.y = splatter_rng.randf_range(-0.45, 0.45)
+	add_child(patch)
+	mud_splatter_nodes.append(patch)
+	mud_splatter_materials.append(material)
+	mud_splatter_thresholds.append(splatter_rng.randf_range(0.015, 0.48))
+	mud_splatter_gains.append(splatter_rng.randf_range(1.35, 2.65))
+	mud_splatter_max_alpha.append(splatter_rng.randf_range(0.42, 0.94))
 
 func set_surface_dirt(amount: float) -> void:
 	surface_dirt = clampf(amount, 0.0, 1.0)
-	# Keep the olive paint intact; build up visible, irregular brown mud deposits.
+	# Deposits appear at different rates and retain their own size/color profile.
 	for i in range(mud_splatter_nodes.size()):
 		var patch_material := mud_splatter_materials[i]
-		var patch_alpha: float = clampf((surface_dirt - 0.025) * 1.55, 0.0, 0.92)
+		var patch_alpha: float = clampf(
+			(surface_dirt - mud_splatter_thresholds[i]) * mud_splatter_gains[i],
+			0.0,
+			mud_splatter_max_alpha[i]
+		)
 		var patch_color: Color = patch_material.albedo_color
 		patch_color.a = patch_alpha
 		patch_material.albedo_color = patch_color
-		mud_splatter_nodes[i].visible = surface_dirt > 0.07
+		mud_splatter_nodes[i].visible = patch_alpha > 0.025
 
 
 func set_headlights_enabled(enabled: bool) -> void:
