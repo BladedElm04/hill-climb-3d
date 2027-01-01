@@ -663,6 +663,12 @@ func _generate_until(target_x: float) -> void:
 				_create_bridge_transition_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 			else:
 				_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
+		# Place one roadside warning sign 20 m before the bridge entrance.
+		var bridge_warning_x: float = bridge_start_x - 20.0
+		if not in_soft_bridge and next_x <= bridge_warning_x and next_x + SEGMENT_LENGTH > bridge_warning_x:
+			var warning_progress: float = (bridge_warning_x - next_x) / SEGMENT_LENGTH
+			var warning_y: float = lerpf(terrain_y, next_y, warning_progress)
+			_create_bridge_warning_sign(bridge_warning_x, warning_y)
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
@@ -1370,6 +1376,53 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 			rail_shape.size = Vector3(collision_length, 7.0, 0.45)
 			rail_collision.shape = rail_shape
 			rail.add_child(rail_collision)
+
+
+func _create_bridge_warning_sign(sign_x: float, ground_y: float) -> void:
+	var sign_root := Node3D.new()
+	sign_root.name = "BridgeWarningSign"
+	sign_root.position = Vector3(sign_x, ground_y, 6.8)
+	terrain_root.add_child(sign_root)
+
+	var post_material := StandardMaterial3D.new()
+	post_material.albedo_color = Color(0.20, 0.18, 0.14)
+	post_material.roughness = 0.95
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.055
+	post_mesh.bottom_radius = 0.075
+	post_mesh.height = 1.9
+	post_mesh.radial_segments = 8
+	for post_z in [-0.78, 0.78]:
+		var post := MeshInstance3D.new()
+		post.mesh = post_mesh
+		post.material_override = post_material
+		post.position = Vector3(0.0, 0.95, post_z)
+		sign_root.add_child(post)
+
+	var board_material := StandardMaterial3D.new()
+	board_material.albedo_color = Color(1.0, 0.76, 0.12)
+	board_material.roughness = 0.82
+	var board_mesh := BoxMesh.new()
+	board_mesh.size = Vector3(0.14, 1.25, 2.15)
+	var board := MeshInstance3D.new()
+	board.mesh = board_mesh
+	board.material_override = board_material
+	board.position = Vector3(0.0, 1.78, 0.0)
+	sign_root.add_child(board)
+
+	var message := Label3D.new()
+	message.text = "PONTE\\nA FRENTE"
+	message.font_size = 64
+	message.pixel_size = 0.01
+	message.width = 2.0
+	message.modulate = Color(0.12, 0.10, 0.06)
+	message.outline_size = 8
+	message.outline_modulate = Color(1.0, 0.88, 0.38)
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	message.position = Vector3(-0.076, 1.78, 0.0)
+	message.rotation.y = PI / 2.0
+	sign_root.add_child(message)
 
 
 func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_length: float, lane_z: float) -> void:
