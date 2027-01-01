@@ -1912,6 +1912,10 @@ func _end_run(reason: String) -> void:
 		return
 	run_active = false
 	game_finished = true
+	# A finished run must leave the jeep clean, including the rollover state.
+	vehicle_dirt = 0.0
+	if is_instance_valid(vehicle) and vehicle.has_method("set_surface_dirt"):
+		vehicle.call("set_surface_dirt", 0.0)
 	if is_instance_valid(reset_button):
 		reset_button.visible = false
 	coins += 0
@@ -1938,6 +1942,8 @@ func _reset_run() -> void:
 
 func _start_run() -> void:
 	get_tree().paused = false
+	# Dirt is run-specific; never carry mud into a new vehicle/run.
+	vehicle_dirt = 0.0
 	for child in terrain_root.get_children():
 		child.queue_free()
 	for child in pickup_root.get_children():
