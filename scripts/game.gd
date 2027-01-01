@@ -629,16 +629,24 @@ func _generate_until(target_x: float) -> void:
 					hazard_kind = "mud"
 			if not hazard_kind.is_empty():
 				_create_surface_hazard(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y, hazard_kind)
-			elif rng.randf() < 0.09 + difficulty * 0.07:
-				var rock_radius: float = rng.randf_range(0.20, 0.42 + difficulty * 0.05)
+			elif rng.randf() < 0.16 + difficulty * 0.12:
+				var rock_radius: float = rng.randf_range(0.22, 0.43 + difficulty * 0.06)
 				var rock_x: float = next_x + rng.randf_range(2.0, 7.5)
 				var rock_progress: float = (rock_x - next_x) / SEGMENT_LENGTH
 				var rock_ground_y: float = lerpf(terrain_y, next_y, rock_progress)
-				_create_rock(rock_x, rock_ground_y, rock_radius)
-				if rng.randf() < 0.28:
+				var rock_lane: int = rng.randi_range(0, 2)
+				_create_rock(rock_x, rock_ground_y, rock_radius, float(rock_lane - 1) * 3.45)
+				if rng.randf() < 0.24:
 					var second_rock_x: float = next_x + 7.8
 					var second_rock_y: float = lerpf(terrain_y, next_y, 0.78)
-					_create_rock(second_rock_x, second_rock_y, rng.randf_range(0.18, 0.28))
+					var second_lane: int = (rock_lane + rng.randi_range(1, 2)) % 3
+					_create_rock(second_rock_x, second_rock_y, rng.randf_range(0.18, 0.29), float(second_lane - 1) * 3.45)
+			elif rng.randf() < 0.075 + difficulty * 0.055:
+				var log_x: float = next_x + rng.randf_range(3.0, 7.0)
+				var log_progress: float = (log_x - next_x) / SEGMENT_LENGTH
+				var log_ground_y: float = lerpf(terrain_y, next_y, log_progress)
+				var log_lane: int = rng.randi_range(0, 2)
+				_create_fallen_log(log_x, log_ground_y, float(log_lane - 1) * 3.45)
 		# Reward short clusters of coins on demanding climbs and crests.
 		# Each cluster has at most five coins arranged in a shallow arc.
 		if next_x > 90.0 and terrain_slope > 0.30 and rng.randf() < 0.22:
@@ -1491,9 +1499,9 @@ func _update_visual_effects(delta: float) -> void:
 	elif rain_strength > 0.12:
 		vehicle_mud = maxf(0.0, vehicle_mud - delta * rain_strength * 0.035)
 	if not mud_contact and not water_contact and rain_strength <= 0.12 and vehicle.grounded_wheels > 0 and speed > 2.0:
-		vehicle_dust = minf(1.0, vehicle_dust + delta * 0.075)
+		vehicle_dust = minf(1.0, vehicle_dust + delta * 0.22)
 	else:
-		vehicle_dust = maxf(0.0, vehicle_dust - delta * (0.18 + rain_strength * 0.45 + (0.35 if water_contact else 0.0)))
+		vehicle_dust = maxf(0.0, vehicle_dust - delta * (0.07 + rain_strength * 0.45 + (0.35 if water_contact else 0.0)))
 	if water_contact:
 		vehicle_water_stains = minf(1.0, vehicle_water_stains + delta * 1.45)
 	elif rain_strength > 0.12:
@@ -1552,7 +1560,7 @@ func _update_visual_effects(delta: float) -> void:
 			oldest.queue_free()
 
 
-func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
+func _create_rock(x: float, terrain_ground_y: float, radius: float, lane_z: float) -> void:
 	# Mix rounded stones with angular chunks and low, faceted boulders.
 	# Every visual variant has a matching collision shape so appearance and
 	# physical contact stay consistent.
@@ -1570,7 +1578,7 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 	rock.axis_lock_linear_z = true
 	rock.axis_lock_angular_x = true
 	rock.axis_lock_angular_y = true
-	rock.position = Vector3(x, terrain_ground_y + radius + 0.04, 0.0)
+	rock.position = Vector3(x, terrain_ground_y + radius + 0.04, lane_z)
 	rock.rotation.z = rng.randf_range(-0.35, 0.35)
 	if rock_variant == 0:
 		var rounded_mesh: SphereMesh = SphereMesh.new()
@@ -1614,6 +1622,35 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float) -> void:
 	collision.shape = rock_shape
 	rock.add_child(collision)
 	terrain_root.add_child(rock)
+
+
+func _create_fallen_log(x: float, terrain_ground_y: float, lane_z: float) -> void:
+	# A fallen trunk occupies one lane, leaving the other two as escape routes.
+	var log_length: float = rng.randf_range(2.65, 3.35)
+	var log_radius: float = rng.randf_range(0.22, 0.30)
+	var log_body := StaticBody3D.new()
+	log_body.name = "FallenTreeTrunk"
+	log_body.collision_layer = 1
+	log_body.collision_mask = 1
+	log_body.position = Vector3(x, terrain_ground_y + log_radius + 0.035, lane_z)
+	log_body.rotation.x = PI * 0.5
+	log_body.rotation.z = rng.randf_range(-0.10, 0.10)
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = log_radius * 0.88
+	trunk_mesh.bottom_radius = log_radius
+	trunk_mesh.height = log_length
+	trunk_mesh.radial_segments = 10
+	var trunk_visual := MeshInstance3D.new()
+	trunk_visual.mesh = trunk_mesh
+	trunk_visual.material_override = tree_trunk_materials[rng.randi_range(0, tree_trunk_materials.size() - 1)]
+	log_body.add_child(trunk_visual)
+	var collision := CollisionShape3D.new()
+	var trunk_shape := CylinderShape3D.new()
+	trunk_shape.radius = log_radius
+	trunk_shape.height = log_length
+	collision.shape = trunk_shape
+	log_body.add_child(collision)
+	terrain_root.add_child(log_body)
 
 
 func _update_nearby_terrain_bases() -> void:
@@ -1885,7 +1922,7 @@ func _setup_hud() -> void:
 	reset_button.pressed.connect(_reset_run)
 	layer.add_child(reset_button)
 	var controls := Label.new()
-	controls.text = "W / ↑ GAS = NOSE UP     S / ↓ BRAKE = NOSE DOWN"
+	controls.text = "W / ↑ GAS     S / ↓ BRAKE     A / ← LEFT LANE     D / → RIGHT LANE"
 	controls.position = Vector2(22, 670)
 	controls.add_theme_font_size_override("font_size", 14)
 	layer.add_child(controls)
