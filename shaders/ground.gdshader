@@ -47,11 +47,20 @@ void vertex() {
 
 void fragment() {
 	if (side_surface) {
-		// Reuse the exact grass albedo from the playable surface on the small
-		// exposed bank and bridge aprons. World-space UVs keep it continuous.
-		vec2 side_uv = world_position.xy * texture_tile_scale;
-		vec3 grass_sample = texture(grass_albedo, side_uv).rgb;
-		ALBEDO = grass_sample;
+		// Use the same world X/Z mapping and color recipe as the grass on
+		// the track surface, so the exposed bank does not become pale or tinted.
+		vec2 p = vec2(world_position.x, world_position.z);
+		vec2 material_uv = p * texture_tile_scale;
+		float grass_variation = (fbm(p * 0.34 + 72.1) - 0.5) * 0.24;
+		grass_variation += (value_noise(p * 2.2 + 5.8) - 0.5) * 0.075;
+		vec3 grass_base = vec3(0.105, 0.31, 0.075);
+		vec3 grass_light = vec3(0.22, 0.46, 0.105);
+		vec3 grass_dark = vec3(0.065, 0.205, 0.045);
+		vec3 grass_color = mix(grass_base, grass_light, clamp(0.48 + grass_variation * 2.0, 0.0, 1.0));
+		grass_color = mix(grass_dark, grass_color, clamp(0.78 + grass_variation, 0.0, 1.0));
+		vec3 grass_sample = texture(grass_albedo, material_uv).rgb;
+		grass_color = mix(grass_color, grass_sample * vec3(0.76, 1.05, 0.70), 0.38);
+		ALBEDO = grass_color;
 		ROUGHNESS = 0.98;
 	} else {
 		// UVs are continuous world-space metres, so the procedural detail remains
