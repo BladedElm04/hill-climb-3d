@@ -1958,7 +1958,9 @@ func _reset_run() -> void:
 func _start_run() -> void:
 	get_tree().paused = false
 	# Dirt is run-specific; never carry mud into a new vehicle/run.
-	vehicle_dirt = 0.0
+	vehicle_mud = 0.0
+	vehicle_dust = 0.0
+	vehicle_water_stains = 0.0
 	for child in terrain_root.get_children():
 		child.queue_free()
 	for child in pickup_root.get_children():
@@ -1998,6 +2000,7 @@ func _start_run() -> void:
 		rng.seed = PHYSICS_TEST_SEED
 	_generate_until(GENERATE_AHEAD)
 	_create_vehicle()
+	vehicle.call("set_surface_dirt", 0.0, 0.0, 0.0)
 	vehicle.controls_enabled = true
 	run_active = true
 	game_finished = false
