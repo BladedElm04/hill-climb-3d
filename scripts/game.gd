@@ -516,7 +516,7 @@ func _update_environment_cycle(delta: float) -> void:
 		weather_clock = 0.0
 		var weather_roll: float = rng.randf()
 		# Rotate between rain, drizzle and dry spells instead of making rain almost constant.
-		weather_target = 1.0 if weather_roll < 0.32 else (0.58 if weather_roll < 0.58 else 0.0))
+		weather_target = 1.0 if weather_roll < 0.32 else (0.58 if weather_roll < 0.58 else 0.0)
 	rain_strength = lerpf(rain_strength, weather_target, minf(delta * 0.42, 1.0))
 	var day_phase: float = environment_clock / 210.0
 	var sun_height: float = sin(day_phase * TAU - PI * 0.5)
