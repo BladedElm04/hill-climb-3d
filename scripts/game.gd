@@ -594,11 +594,26 @@ func _generate_until(target_x: float) -> void:
 		# even when terrain is created in several smaller batches.
 		var bridge_variation: float = absf(sin(bridge_cycle_start * 0.017 + 1.3))
 		var bridge_length: float = SOFT_BRIDGE_MIN_LENGTH + float(roundi(bridge_variation * ((SOFT_BRIDGE_MAX_LENGTH - SOFT_BRIDGE_MIN_LENGTH) / 10.0))) * 10.0
-		# Choose a reproducible random lane for each bridge cycle.
-		# A local seeded RNG keeps the result stable across incremental generation.
+		# Shuffle the three lanes once per group of three bridge cycles.
+		# This guarantees that successive bridges do not all land in the center,
+		# while the seeded order remains stable during incremental generation.
+		var bridge_cycle_index: int = roundi(bridge_cycle_start / SOFT_BRIDGE_INTERVAL)
+		var bridge_group_index: int = floori(float(bridge_cycle_index) / 3.0)
+		var bridge_lane_order: Array[int] = [0, 1, 2]
 		var bridge_lane_rng := RandomNumberGenerator.new()
-		bridge_lane_rng.seed = int(bridge_cycle_start * 7919.0) + 104729
-		var bridge_lane_index: int = bridge_lane_rng.randi_range(0, 2)
+		bridge_lane_rng.seed = bridge_group_index * 7919 + 104729
+		for lane_shuffle_index in range(2, 0, -1):
+			var swap_index: int = bridge_lane_rng.randi_range(0, lane_shuffle_index)
+			var swap_lane: int = bridge_lane_order[lane_shuffle_index]
+			bridge_lane_order[lane_shuffle_index] = bridge_lane_order[swap_index]
+			bridge_lane_order[swap_index] = swap_lane
+		# Keep the first bridge of each group off-center so the lane change is
+		# immediately visible during a test run.
+		if bridge_lane_order[0] == 1:
+			var side_lane: int = bridge_lane_order[1]
+			bridge_lane_order[1] = bridge_lane_order[0]
+			bridge_lane_order[0] = side_lane
+		var bridge_lane_index: int = bridge_lane_order[posmod(bridge_cycle_index, 3)]
 		var bridge_lane_z: float = float(bridge_lane_index - 1) * 2.20
 		var in_soft_bridge: bool = bridge_section >= SOFT_BRIDGE_START and bridge_section < SOFT_BRIDGE_START + bridge_length
 		var in_bridge_approach: bool = next_x >= bridge_start_x - 40.0 and next_x < bridge_start_x
@@ -1210,7 +1225,7 @@ func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float, center_
 	# suspended bridges have a real landscape visible beneath them.
 	var midpoint_x: float = (x1 + x2) * 0.5
 	var midpoint_track_y: float = (y1 + y2) * 0.5
-	var valley_y: float = midpoint_track_y - 24.0
+	var valley_y: float = midpoint_track_y - 12.0
 	var valley_slope: float = atan2(y2 - y1, x2 - x1)
 	var valley_floor_visual := MeshInstance3D.new()
 	valley_floor_visual.name = "DistantValleyFloor"
