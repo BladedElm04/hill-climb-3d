@@ -51,9 +51,7 @@ void fragment() {
 		// exposed bank and bridge aprons. World-space UVs keep it continuous.
 		vec2 side_uv = world_position.xy * texture_tile_scale;
 		vec3 grass_sample = texture(grass_albedo, side_uv).rgb;
-		float broad = fbm(side_uv * 0.55);
-		float tint = 0.88 + (broad - 0.5) * 0.16;
-		ALBEDO = grass_sample * vec3(0.78, 0.98, 0.70) * tint;
+		ALBEDO = grass_sample;
 		ROUGHNESS = 0.98;
 	} else {
 		// UVs are continuous world-space metres, so the procedural detail remains
