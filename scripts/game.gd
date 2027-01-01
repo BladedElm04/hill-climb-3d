@@ -1390,37 +1390,37 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float) -> void:
 	var post_mesh := CylinderMesh.new()
 	post_mesh.top_radius = 0.055
 	post_mesh.bottom_radius = 0.075
-	post_mesh.height = 1.9
+	post_mesh.height = 1.35
 	post_mesh.radial_segments = 8
-	for post_z in [-0.78, 0.78]:
+	for post_z in [-0.53, 0.53]:
 		var post := MeshInstance3D.new()
 		post.mesh = post_mesh
 		post.material_override = post_material
-		post.position = Vector3(0.0, 0.95, post_z)
+		post.position = Vector3(0.0, 0.675, post_z)
 		sign_root.add_child(post)
 
 	var board_material := StandardMaterial3D.new()
 	board_material.albedo_color = Color(1.0, 0.76, 0.12)
 	board_material.roughness = 0.82
 	var board_mesh := BoxMesh.new()
-	board_mesh.size = Vector3(0.14, 1.25, 2.15)
+	board_mesh.size = Vector3(0.12, 0.82, 1.48)
 	var board := MeshInstance3D.new()
 	board.mesh = board_mesh
 	board.material_override = board_material
-	board.position = Vector3(0.0, 1.78, 0.0)
+	board.position = Vector3(0.0, 1.28, 0.0)
 	sign_root.add_child(board)
 
 	var message := Label3D.new()
 	message.text = "PONTE\\nA FRENTE"
-	message.font_size = 64
-	message.pixel_size = 0.01
-	message.width = 2.0
+	message.font_size = 42
+	message.pixel_size = 0.008
+	message.width = 1.38
 	message.modulate = Color(0.12, 0.10, 0.06)
-	message.outline_size = 8
+	message.outline_size = 5
 	message.outline_modulate = Color(1.0, 0.88, 0.38)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	message.position = Vector3(-0.076, 1.78, 0.0)
+	message.position = Vector3(-0.066, 1.28, 0.0)
 	message.rotation.y = PI / 2.0
 	sign_root.add_child(message)
 
