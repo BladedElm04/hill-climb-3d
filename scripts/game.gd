@@ -111,6 +111,7 @@ var backdrop_sky: ColorRect
 var backdrop_far: Polygon2D
 var backdrop_mid: Polygon2D
 var backdrop_near: Polygon2D
+var backdrop_material: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -536,6 +537,9 @@ func _update_environment_cycle(delta: float) -> void:
 		if rain_strength > 0.05:
 			sky_visual.sky_top_color = sky_visual.sky_top_color.lerp(Color(0.20, 0.25, 0.31), rain_strength * 0.72)
 			sky_visual.sky_horizon_color = sky_visual.sky_horizon_color.lerp(Color(0.42, 0.48, 0.53), rain_strength * 0.72)
+	if is_instance_valid(backdrop_material):
+		var backdrop_tint := Color(0.16, 0.20, 0.31).lerp(Color.WHITE, daylight)
+		backdrop_material.albedo_color = backdrop_tint.lerp(Color(0.55, 0.61, 0.66), rain_strength * 0.58)
 	if is_instance_valid(rain_particles):
 		rain_particles.emitting = rain_strength > 0.12
 		if is_instance_valid(vehicle):
@@ -1569,8 +1573,74 @@ func _create_vehicle() -> void:
 	vehicle.position = Vector3(0.0, 1.0, 0.0)
 	vehicle.died.connect(_on_vehicle_died)
 	add_child(vehicle)
+	_setup_distant_backdrop()
 	_setup_dust_particles()
 	_apply_upgrades()
+
+
+func _setup_distant_backdrop() -> void:
+	# This is a real 3D quad parented to the follow camera, not a CanvasLayer.
+	# Terrain and the vehicle stay closer to the camera and depth-test in front.
+	if not is_instance_valid(vehicle):
+		return
+	var camera_rig_node := vehicle.get("camera_rig") as Node3D
+	if not is_instance_valid(camera_rig_node) or camera_rig_node.get_child_count() == 0:
+		return
+	var camera := camera_rig_node.get_child(0) as Camera3D
+	if not is_instance_valid(camera):
+		return
+
+	var image_width := 768
+	var image_height := 432
+	var image := Image.create(image_width, image_height, false, Image.FORMAT_RGBA8)
+	for y in range(image_height):
+		var vertical := float(y) / float(image_height)
+		var sky_color := Color(0.31, 0.52, 0.69).lerp(Color(0.72, 0.79, 0.79), smoothstep(0.38, 1.0, vertical))
+		for x in range(image_width):
+			image.set_pixel(x, y, sky_color)
+
+	# Three overlapping mountain ranges create depth without runtime 3D meshes.
+	for x in range(image_width):
+		var u := float(x) / float(image_width)
+		var far_ridge := int(float(image_height) * (0.48 + sin(u * 15.0 + 0.7) * 0.035 + sin(u * 37.0) * 0.018))
+		var mid_ridge := int(float(image_height) * (0.59 + sin(u * 11.0 + 1.8) * 0.045 + sin(u * 29.0 + 0.4) * 0.018))
+		var near_ridge := int(float(image_height) * (0.72 + sin(u * 8.0 + 2.4) * 0.035 + sin(u * 43.0) * 0.012))
+		for y in range(far_ridge, image_height):
+			image.set_pixel(x, y, Color(0.39, 0.49, 0.51))
+		for y in range(mid_ridge, image_height):
+			image.set_pixel(x, y, Color(0.25, 0.39, 0.32))
+		for y in range(near_ridge, image_height):
+			image.set_pixel(x, y, Color(0.14, 0.27, 0.19))
+
+	# Pine silhouettes along the lower foothills give the horizon a grounded scale.
+	for tree_index in range(27):
+		var center_x := int(float(tree_index) * float(image_width) / 26.0)
+		var base_y := int(float(image_height) * (0.86 + sin(float(tree_index) * 1.73) * 0.025))
+		var tree_height := 24 + (tree_index * 17 % 34)
+		var tree_width := 7 + (tree_index * 11 % 9)
+		for y in range(maxi(0, base_y - tree_height), base_y):
+			var progress := float(y - (base_y - tree_height)) / float(tree_height)
+			var half_width := int(progress * float(tree_width))
+			for x in range(maxi(0, center_x - half_width), mini(image_width, center_x + half_width + 1)):
+				image.set_pixel(x, y, Color(0.09, 0.19, 0.14))
+
+	var backdrop_texture := ImageTexture.create_from_image(image)
+	backdrop_material = StandardMaterial3D.new()
+	backdrop_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	backdrop_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	backdrop_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	backdrop_material.albedo_texture = backdrop_texture
+	backdrop_material.albedo_color = Color.WHITE
+
+	var backdrop_mesh := MeshInstance3D.new()
+	backdrop_mesh.name = "DistantMountainBackdrop3D"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(140.0, 78.75)
+	backdrop_mesh.mesh = quad
+	backdrop_mesh.material_override = backdrop_material
+	backdrop_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	backdrop_mesh.position = Vector3(0.0, 0.0, -70.0)
+	camera.add_child(backdrop_mesh)
 
 
 func _setup_dust_particles() -> void:
