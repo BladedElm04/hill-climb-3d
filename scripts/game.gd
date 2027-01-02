@@ -663,12 +663,12 @@ func _generate_until(target_x: float) -> void:
 				_create_bridge_transition_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 			else:
 				_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
-		# Place one roadside warning sign 20 m before the bridge entrance.
-	var bridge_warning_x: float = bridge_start_x - 75.0
+		# Place one roadside warning sign 75 m before the bridge entrance.
+		var bridge_warning_x: float = bridge_start_x - 75.0
 		if not in_soft_bridge and next_x <= bridge_warning_x and next_x + SEGMENT_LENGTH > bridge_warning_x:
 			var warning_progress: float = (bridge_warning_x - next_x) / SEGMENT_LENGTH
 			var warning_y: float = lerpf(terrain_y, next_y, warning_progress)
-	_create_bridge_warning_sign(bridge_warning_x, warning_y, bridge_lane_z)
+			_create_bridge_warning_sign(bridge_warning_x, warning_y, bridge_lane_z)
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
