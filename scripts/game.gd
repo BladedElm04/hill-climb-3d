@@ -1277,7 +1277,8 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 		post.material_override = post_material
 		var post_world_z: float = -9.2 + post_z
 		var post_bank_drop: float = maxf(0.0, absf(post_world_z) - 6.0) * 0.425
-		post.position = Vector3(0.0, 0.675 + sign_center_drop - post_bank_drop, post_z)
+		# The post bottom must meet the lower shoulder surface, not the road center height.
+		post.position = Vector3(0.0, 0.675 - post_bank_drop, post_z)
 		sign_root.add_child(post)
 
 	var board_material := StandardMaterial3D.new()
@@ -1288,7 +1289,7 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	var board := MeshInstance3D.new()
 	board.mesh = board_mesh
 	board.material_override = board_material
-	board.position = Vector3(0.0, 1.30, 0.0)
+	board.position = Vector3(0.0, 1.30 - sign_center_drop, 0.0)
 	board.rotation.x = 0.0
 	sign_root.add_child(board)
 
@@ -1302,7 +1303,7 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	message.outline_modulate = Color(1.0, 0.88, 0.38)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	message.position = Vector3(-0.066, 1.30, 0.0)
+	message.position = Vector3(-0.066, 1.30 - sign_center_drop, 0.0)
 	message.rotation = Vector3(0.0, -PI / 2.0, 0.0)
 	sign_root.add_child(message)
 
@@ -1347,18 +1348,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		soft_bridge_planks.append({"body": plank, "x": plank_x, "base_y": plank_base_y, "displacement": 0.0, "velocity": 0.0})
 	# No grass panels are attached to the bridge: keep the timber deck and open underside visually clean.
 
-	for i in range(bridge_planks.size() - 1):
-		for side in [-1.0, 1.0]:
-			var cable: MeshInstance3D = MeshInstance3D.new()
-			var cable_mesh: CylinderMesh = CylinderMesh.new()
-			cable_mesh.top_radius = 0.055
-			cable_mesh.bottom_radius = 0.055
-			cable_mesh.height = 2.0
-			cable_mesh.radial_segments = 8
-			cable.mesh = cable_mesh
-			cable.material_override = bridge_material
-			terrain_root.add_child(cable)
-			soft_bridge_rope_segments.append({"mesh": cable, "start": bridge_planks[i], "end": bridge_planks[i + 1], "side": float(side)})
+	# Keep both bridge sides completely open: falling off is part of the gameplay.
 
 
 func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: String) -> void:
