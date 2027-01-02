@@ -182,6 +182,9 @@ tilt_right={
 )]
 }
 
+[internationalization]
+locale/translations=PackedStringArray("res://translations.csv")
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
