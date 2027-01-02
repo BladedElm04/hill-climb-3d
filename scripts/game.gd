@@ -664,11 +664,11 @@ func _generate_until(target_x: float) -> void:
 			else:
 				_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		# Place one roadside warning sign 20 m before the bridge entrance.
-		var bridge_warning_x: float = bridge_start_x - 20.0
+	var bridge_warning_x: float = bridge_start_x - 75.0
 		if not in_soft_bridge and next_x <= bridge_warning_x and next_x + SEGMENT_LENGTH > bridge_warning_x:
 			var warning_progress: float = (bridge_warning_x - next_x) / SEGMENT_LENGTH
 			var warning_y: float = lerpf(terrain_y, next_y, warning_progress)
-			_create_bridge_warning_sign(bridge_warning_x, warning_y)
+	_create_bridge_warning_sign(bridge_warning_x, warning_y, bridge_lane_z)
 		var hazard_kind: String = ""
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
@@ -1378,7 +1378,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 			rail.add_child(rail_collision)
 
 
-func _create_bridge_warning_sign(sign_x: float, ground_y: float) -> void:
+func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) -> void:
 	var sign_root := Node3D.new()
 	sign_root.name = "BridgeWarningSign"
 	sign_root.position = Vector3(sign_x, ground_y, -6.8)
@@ -1411,10 +1411,10 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float) -> void:
 	sign_root.add_child(board)
 
 	var message := Label3D.new()
-	message.text = "BRIDGE\nAHEAD"
-	message.font_size = 40
+	message.text = "BRIDGE AHEAD\nUSE " + ("LEFT" if lane_z < -0.5 else ("RIGHT" if lane_z > 0.5 else "CENTER"))
+	message.font_size = 32
 	message.pixel_size = 0.008
-	message.width = 1.52
+	message.width = 1.58
 	message.modulate = Color(0.12, 0.10, 0.06)
 	message.outline_size = 5
 	message.outline_modulate = Color(1.0, 0.88, 0.38)
