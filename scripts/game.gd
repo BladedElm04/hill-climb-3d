@@ -2101,7 +2101,7 @@ func _show_main_menu() -> void:
 	_add_menu_button(column, tr("START DRIVE"), _start_run)
 	_add_menu_button(column, tr("GARAGE / UPGRADES"), _show_garage)
 	_add_menu_button(column, tr("QUIT"), func(): get_tree().quit())
-	_make_label(column, tr("LANGUAGE / IDIOMA"), 12)
+	_make_label(column, tr("LANGUAGE"), 12)
 	var language_option := OptionButton.new()
 	language_option.add_item(tr("ENGLISH"), 0)
 	language_option.add_item(tr("PORTUGUESE"), 1)
