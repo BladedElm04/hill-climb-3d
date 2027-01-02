@@ -1645,9 +1645,10 @@ func _create_fallen_log(x: float, terrain_ground_y: float, lane_z: float) -> voi
 	var log_radius: float = rng.randf_range(0.22, 0.30)
 	var log_body := StaticBody3D.new()
 	log_body.name = "FallenTreeTrunk"
-	# Keep logs out of wheel suspension raycasts; the chassis still collides with layer 4.
+	# Restore the original collision filtering from the working trunk implementation.
+	# The vehicle's chassis mask includes layer 4, so it collides with this cylinder.
 	log_body.collision_layer = 4
-	log_body.collision_mask = 2
+	log_body.collision_mask = 1
 	log_body.position = Vector3(x, terrain_ground_y + log_radius + 0.035, lane_z)
 	log_body.rotation.x = PI * 0.5
 	log_body.rotation.z = rng.randf_range(-0.10, 0.10)
