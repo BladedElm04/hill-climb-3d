@@ -184,7 +184,8 @@ func _ready() -> void:
 	bridge_material = StandardMaterial3D.new()
 	bridge_material.albedo_color = Color(0.34, 0.22, 0.12)
 	bridge_material.roughness = 0.95
-	rock_material = _build_pbr_material(rock_albedo_texture, rock_normal_texture, rock_roughness_texture, 0.82, Vector3(0.72, 0.72, 0.72))
+	rock_material = _build_pbr_material(rock_albedo_texture, rock_normal_texture, rock_roughness_texture, 0.38, Vector3(0.72, 0.72, 0.72))
+	rock_material.uv1_triplanar = true
 	if PHYSICS_TEST_MODE:
 		rng.seed = PHYSICS_TEST_SEED
 	else:
@@ -1576,13 +1577,9 @@ func _update_visual_effects(delta: float) -> void:
 
 
 func _create_rock(x: float, terrain_ground_y: float, radius: float, lane_z: float) -> void:
-	# Mix rounded stones with angular chunks and low, faceted boulders.
-	# Every visual variant has a matching collision shape so appearance and
-	# physical contact stay consistent.
-	var rock_variant: int = rng.randi_range(0, 2)
-	var rock_mesh: Mesh
-	var rock_shape: Shape3D
-	var rock_half_height: float = radius
+	# Use organic, asymmetrical boulder silhouettes instead of obvious boxes
+	# and perfect cylinders. Collision follows the same scaled sphere shape.
+	var rock_variant: int = rng.randi_range(0, 4)
 	var rock := RigidBody3D.new()
 	rock.name = "TerrainRock"
 	rock.mass = 0.35
@@ -1595,47 +1592,47 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float, lane_z: floa
 	rock.axis_lock_angular_y = true
 	rock.position = Vector3(x, terrain_ground_y + radius + 0.04, lane_z)
 	rock.rotation.z = rng.randf_range(-0.35, 0.35)
-	if rock_variant == 0:
-		var rounded_mesh: SphereMesh = SphereMesh.new()
-		rounded_mesh.radius = radius
-		rounded_mesh.height = radius * 2.0
-		rounded_mesh.radial_segments = 12
-		rounded_mesh.rings = 8
-		rock_mesh = rounded_mesh
-		var rounded_shape: SphereShape3D = SphereShape3D.new()
-		rounded_shape.radius = radius
-		rock_shape = rounded_shape
-	elif rock_variant == 1:
-		var angular_mesh: BoxMesh = BoxMesh.new()
-		angular_mesh.size = Vector3(radius * 2.0, radius * 1.35, radius * 1.65)
-		rock_mesh = angular_mesh
-		var angular_shape: BoxShape3D = BoxShape3D.new()
-		angular_shape.size = angular_mesh.size
-		rock_shape = angular_shape
-		rock_half_height = radius * 0.675
-	else:
-		var faceted_mesh: CylinderMesh = CylinderMesh.new()
-		faceted_mesh.top_radius = radius * 0.68
-		faceted_mesh.bottom_radius = radius
-		faceted_mesh.height = radius * 1.6
-		faceted_mesh.radial_segments = 6
-		rock_mesh = faceted_mesh
-		var faceted_shape: CylinderShape3D = CylinderShape3D.new()
-		faceted_shape.radius = radius
-		faceted_shape.height = radius * 1.6
-		rock_shape = faceted_shape
-		# With the cylinder axis rotated into the depth of the lane,
-		# its vertical half-extent is its radius.
-		rock_half_height = radius
-		rock.rotation.x = PI * 0.5
-	rock.position.y = terrain_ground_y + rock_half_height + 0.04
+
+	var shape_scale := Vector3.ONE
+	match rock_variant:
+		0:
+			shape_scale = Vector3(rng.randf_range(1.05, 1.28), rng.randf_range(0.72, 0.92), rng.randf_range(0.88, 1.12))
+		1:
+			shape_scale = Vector3(rng.randf_range(0.78, 0.98), rng.randf_range(0.78, 1.02), rng.randf_range(1.08, 1.30))
+		2:
+			shape_scale = Vector3(rng.randf_range(1.12, 1.38), rng.randf_range(0.58, 0.76), rng.randf_range(0.82, 1.02))
+		3:
+			shape_scale = Vector3(rng.randf_range(0.86, 1.08), rng.randf_range(0.92, 1.16), rng.randf_range(0.76, 0.94))
+		_:
+			shape_scale = Vector3(rng.randf_range(0.92, 1.16), rng.randf_range(0.70, 0.90), rng.randf_range(1.12, 1.34))
+
+	var rounded_mesh := SphereMesh.new()
+	rounded_mesh.radius = radius
+	rounded_mesh.height = radius * 2.0
+	rounded_mesh.radial_segments = 10 if rock_variant == 3 else 14
+	rounded_mesh.rings = 6 if rock_variant == 3 else 9
 	var visual := MeshInstance3D.new()
-	visual.mesh = rock_mesh
-	visual.material_override = rock_material
+	visual.mesh = rounded_mesh
+	visual.scale = shape_scale
+	var rock_material_instance := rock_material.duplicate() as StandardMaterial3D
+	var stone_tints: Array[Color] = [
+		Color(0.82, 0.79, 0.73),
+		Color(0.70, 0.73, 0.72),
+		Color(0.78, 0.72, 0.62),
+		Color(0.63, 0.67, 0.66),
+		Color(0.88, 0.84, 0.75)
+	]
+	rock_material_instance.albedo_color = stone_tints[rock_variant] * rng.randf_range(0.88, 1.08)
+	visual.material_override = rock_material_instance
 	rock.add_child(visual)
+
 	var collision := CollisionShape3D.new()
+	var rock_shape := SphereShape3D.new()
+	rock_shape.radius = radius
 	collision.shape = rock_shape
+	collision.scale = shape_scale
 	rock.add_child(collision)
+	rock.position.y = terrain_ground_y + radius * shape_scale.y + 0.04
 	terrain_root.add_child(rock)
 
 
@@ -1648,7 +1645,7 @@ func _create_fallen_log(x: float, terrain_ground_y: float, lane_z: float) -> voi
 	# Restore the original collision filtering from the working trunk implementation.
 	# The vehicle's chassis mask includes layer 4, so it collides with this cylinder.
 	log_body.collision_layer = 4
-	log_body.collision_mask = 1
+	log_body.collision_mask = 2
 	log_body.position = Vector3(x, terrain_ground_y + log_radius + 0.035, lane_z)
 	log_body.rotation.x = PI * 0.5
 	log_body.rotation.z = rng.randf_range(-0.10, 0.10)
