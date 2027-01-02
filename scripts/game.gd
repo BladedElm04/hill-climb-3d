@@ -80,6 +80,8 @@ var checkpoint_bonus := 25
 var run_active := false
 var game_finished := false
 var save := ConfigFile.new()
+var save_dirty: bool = false
+var save_elapsed: float = 0.0
 var upgrades := {"engine": 0, "suspension": 0, "tires": 0, "fuel": 0}
 var upgrade_costs := {"engine": 100, "suspension": 100, "tires": 100, "fuel": 100}
 var upgrade_labels := {}
@@ -197,6 +199,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_environment_cycle(delta)
+	if save_dirty:
+		save_elapsed += delta
+		if save_elapsed >= 10.0:
+			_save_game()
 	if not run_active or not is_instance_valid(vehicle):
 		return
 	run_distance = maxf(0.0, vehicle.global_position.x)
@@ -2094,7 +2100,7 @@ func _on_pickup_collected(kind: String) -> void:
 		fuel = fuel_capacity
 		status_label.text = "FUEL FULL"
 		_animate_status_feedback(Color(0.36, 1.0, 0.42))
-	_save_game()
+	save_dirty = true
 	if kind == "coin":
 		status_label.text = "+1 COIN"
 		_animate_status_feedback(Color(1.0, 0.78, 0.18))
@@ -2319,6 +2325,8 @@ func _load_save() -> void:
 
 
 func _save_game() -> void:
+	save_dirty = false
+	save_elapsed = 0.0
 	save.set_value("progress", "coins", coins)
 	save.set_value("progress", "best_distance", best_distance)
 	for key in upgrades.keys():
