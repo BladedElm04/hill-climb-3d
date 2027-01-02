@@ -10,16 +10,17 @@ Este arquivo acompanha as correções da auditoria e separa implementação de v
 - [x] Manter o texto da placa dentro da área útil da placa.
 - [x] Remover completamente os cabos laterais da ponte; as laterais ficam abertas para preservar a mecânica de cair da ponte.
 - [x] Desativar sombras individuais nas tábuas para evitar sombras/artefatos sobre a própria madeira.
+- [x] Recriar a sombra distante como uma faixa translúcida no piso do vale, sem usar shadow caster que projete artefatos no deck.
 - [x] Remover a malha auxiliar de sombra que provocou uma sombra gigante sobre o deck; priorizar a ausência do artefato.
 - [x] Aproximar a placa do acostamento, de z=-9.2 para z=-7.2, para ficar mais visível da câmera.
 - [x] Remover a árvore e os arbustos do lado esquerdo no segmento onde a placa de aviso é criada, evitando sobreposição visual.
-- [x] Substituir o collider cilíndrico fino do tronco por um collider em caixa ligeiramente maior, sem alterar a suspensão global.
+- [x] Restaurar o collider cilíndrico original dos troncos, mantendo o tamanho visual atual.
 - [x] Aumentar a frequência de geração de lama e água em trechos com inclinação moderada.
 - [x] Elevar um pouco as superfícies de lama/água para reduzir z-fighting com a pista.
 - [x] Permitir renderização da água pelos dois lados da malha.
-- [ ] Testar no Godot se o jipe colide com os troncos e se a transposição continua divertida, sem atravessar.
+- [ ] Testar no Godot a colisão cilíndrica original dos troncos com o tamanho visual atual.
 - [ ] Confirmar visualmente que água e lama voltaram a aparecer e que não ficam sobrepostas à pista.
-- [ ] Definir e validar uma solução de sombra projetada no vale sem criar artefatos no deck ou no veículo.
+- [ ] Confirmar visualmente a faixa de sombra distante no vale e ajustar posição/largura se necessário.
 - [ ] Confirmar que a vegetação não encobre a placa nas aproximações de ponte.
 
 ## Problemas críticos da auditoria
