@@ -15,11 +15,13 @@ Este arquivo acompanha as correções da auditoria e separa implementação de v
 - [x] Aproximar a placa do acostamento, de z=-9.2 para z=-7.2, para ficar mais visível da câmera.
 - [x] Remover a árvore e os arbustos do lado esquerdo no segmento onde a placa de aviso é criada, evitando sobreposição visual.
 - [x] Restaurar o collider cilíndrico original dos troncos, mantendo o tamanho visual atual.
-- [x] Restaurar também o filtro de colisão original (`collision_mask = 1`) identificado no histórico da implementação funcional.
+- [x] Restaurar o filtro de colisão da implementação funcional (`collision_mask = 2`), que mantém a interação com o chassi do jipe.
 - [x] Aumentar a frequência de geração de lama e água em trechos com inclinação moderada.
 - [x] Elevar um pouco as superfícies de lama/água para reduzir z-fighting com a pista.
 - [x] Permitir renderização da água pelos dois lados da malha.
-- [ ] Testar no Godot a colisão cilíndrica original e o filtro histórico restaurado, verificando se o jipe volta a rampar corretamente.
+- [ ] Testar no Godot a colisão cilíndrica e o filtro restaurado, verificando se o jipe volta a rampar corretamente.
+- [x] Melhorar a variedade visual das pedras: substituir caixas/cilindros geométricos por cinco silhuetas orgânicas assimétricas, variar proporções e tons e usar mapeamento triplanar com normal mais suave.
+- [ ] Validar no Godot a aparência das pedras e se as colisões acompanham as novas proporções.
 - [ ] Confirmar visualmente que água e lama voltaram a aparecer e que não ficam sobrepostas à pista.
 - [ ] Confirmar visualmente a faixa de sombra distante no vale e ajustar posição/largura se necessário.
 - [ ] Confirmar que a vegetação não encobre a placa nas aproximações de ponte.
