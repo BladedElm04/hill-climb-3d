@@ -300,18 +300,6 @@ func _apply_suspension(delta: float) -> int:
 	return contacts
 
 
-func _has_ground_contact() -> bool:
-	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	for anchor in wheel_anchors:
-		var start: Vector3 = to_global(anchor) + global_basis.y.normalized() * RAYCAST_ORIGIN_LIFT
-		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * (SUSPENSION_REST_LENGTH + RAYCAST_ORIGIN_LIFT + 0.07))
-		query.collision_mask = 1
-		query.exclude = [get_rid()]
-		if not space_state.intersect_ray(query).is_empty():
-			return true
-	return false
-
-
 func _build_vehicle() -> void:
 	# Classic open-top utility jeep. All parts below are visual only;
 	# the original chassis collider, suspension anchors and wheel physics stay intact.
@@ -323,9 +311,6 @@ func _build_vehicle() -> void:
 	var dark_paint := StandardMaterial3D.new()
 	dark_paint.albedo_color = Color(0.075, 0.085, 0.065)
 	dark_paint.roughness = 0.92
-	var rubber := StandardMaterial3D.new()
-	rubber.albedo_color = Color(0.035, 0.04, 0.038)
-	rubber.roughness = 0.98
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.42, 0.44, 0.39)
 	metal.metallic = 0.68
