@@ -65,6 +65,7 @@ var rock_albedo_texture: Texture2D
 var rock_normal_texture: Texture2D
 var rock_roughness_texture: Texture2D
 var rng := RandomNumberGenerator.new()
+var weather_rng := RandomNumberGenerator.new()
 var next_x := -20.0
 var terrain_y := 0.0
 var terrain_slope := 0.0
@@ -123,6 +124,8 @@ var backdrop_material: StandardMaterial3D
 
 
 func _ready() -> void:
+	# Keep weather rolls independent so changing weather never shifts procedural terrain.
+	weather_rng.randomize()
 	# Run after the vehicle so bridge deformation reads suspension loads from this physics tick.
 	process_physics_priority = 1
 	_load_save()
@@ -541,7 +544,7 @@ func _update_environment_cycle(delta: float) -> void:
 	weather_clock += delta
 	if not weather_initialized:
 		weather_initialized = true
-		var initial_weather_roll: float = rng.randf()
+		var initial_weather_roll: float = weather_rng.randf()
 		weather_target = 1.0 if initial_weather_roll < 0.32 else (0.58 if initial_weather_roll < 0.58 else 0.0)
 		# Start clear and let the selected weather fade in naturally.
 		rain_strength = 0.0
