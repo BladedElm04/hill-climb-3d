@@ -645,8 +645,8 @@ func _generate_until(target_x: float) -> void:
 				var approach_slope: float = 0.40 + difficulty * 0.10
 				target_slope = lerpf(target_slope, approach_slope, approach_blend)
 			terrain_slope = lerpf(terrain_slope, target_slope, 0.46)
-			var max_initial_grade: float = 0.58 if next_x < 180.0 else 0.78 + difficulty * 0.42
-			terrain_slope = clampf(terrain_slope, -max_initial_grade, max_initial_grade)
+			# Keep sustained grades within the traction range observed in testing.
+			terrain_slope = clampf(terrain_slope, -0.50, 0.50)
 			if in_soft_bridge:
 				# The bridge begins at the crest of the approach hill. Keep the
 				# climb leading into it, then level only the suspended deck itself.
@@ -674,8 +674,8 @@ func _generate_until(target_x: float) -> void:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
 			var water_crossing_due: bool = segment_grade <= 0.08 and fposmod(next_x, 330.0) < SEGMENT_LENGTH
 			var hazard_chance: float = (0.075 + difficulty * 0.035) * (1.0 + rain_strength * 2.0)
-			if water_crossing_due or rng.randf() < hazard_chance:
-				# Guarantee occasional shallow water crossings on level sections.
+			# Keep mud and water out of steep sections where their drag can trap the vehicle.
+			if segment_grade <= 0.12 and (water_crossing_due or rng.randf() < hazard_chance):
 				if segment_grade <= 0.08 and (water_crossing_due or rng.randf() < 0.52 + rain_strength * 0.25):
 					hazard_kind = "water"
 				else:
