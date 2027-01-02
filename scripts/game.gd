@@ -659,14 +659,16 @@ func _generate_until(target_x: float) -> void:
 			# This avoids relying on floating-point equality at one exact X value.
 			if bridge_section < SOFT_BRIDGE_START + SEGMENT_LENGTH:
 				_create_soft_bridge(next_x, terrain_y, next_y, bridge_length, bridge_lane_z)
-		else:
-			if in_bridge_approach and next_x + SEGMENT_LENGTH >= bridge_start_x:
-				_create_bridge_transition_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
-			else:
-				_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
 		# Place one roadside warning sign 75 m before the bridge entrance.
 		var bridge_warning_x: float = bridge_start_x - 75.0
-		if not in_soft_bridge and next_x <= bridge_warning_x and next_x + SEGMENT_LENGTH > bridge_warning_x:
+		var sign_on_segment: bool = not in_soft_bridge and next_x <= bridge_warning_x and next_x + SEGMENT_LENGTH > bridge_warning_x
+		if in_soft_bridge:
+			pass
+		elif in_bridge_approach and next_x + SEGMENT_LENGTH >= bridge_start_x:
+			_create_bridge_transition_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y)
+		else:
+			_create_track_segment(next_x, terrain_y, next_x + SEGMENT_LENGTH, next_y, sign_on_segment)
+		if sign_on_segment:
 			var warning_progress: float = (bridge_warning_x - next_x) / SEGMENT_LENGTH
 			var warning_y: float = lerpf(terrain_y, next_y, warning_progress)
 			_create_bridge_warning_sign(bridge_warning_x, warning_y, bridge_lane_z)
@@ -725,7 +727,7 @@ func _generate_until(target_x: float) -> void:
 		next_x += SEGMENT_LENGTH
 
 
-func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
+func _create_track_segment(x1: float, y1: float, x2: float, y2: float, suppress_left_tree: bool = false) -> void:
 	var midpoint := Vector2((x1 + x2) * 0.5, (y1 + y2) * 0.5)
 	var segment := StaticBody3D.new()
 	segment.position = Vector3(midpoint.x, midpoint.y - 0.25, 0.0)
@@ -782,9 +784,12 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 		var tree_y: float = (y1 + y2) * 0.5 + 0.05 - cos(segment_slope) * tree_drop
 		var tree_base_x: float = tree_x + sin(segment_slope) * tree_drop
 		# Sparse trees and shrubs are planted directly on the shoulder, not scattered over the slope.
-		_create_background_tree(Vector3(tree_base_x, tree_y, -tree_z), rng.randf_range(0.78, 1.02))
+		if not suppress_left_tree:
+			_create_background_tree(Vector3(tree_base_x, tree_y, -tree_z), rng.randf_range(0.78, 1.02))
 		_create_background_tree(Vector3(tree_base_x, tree_y, tree_z), rng.randf_range(0.72, 0.94))
 		for bush_side: float in [-1.0, 1.0]:
+			if suppress_left_tree and bush_side < 0.0:
+				continue
 			var bush_z: float = bush_side * 6.28
 			var bush_drop: float = (absf(bush_z) - 6.0) * 0.425
 			var bush_y: float = (y1 + y2) * 0.5 + 0.05 - cos(segment_slope) * bush_drop
