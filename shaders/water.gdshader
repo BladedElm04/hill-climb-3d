@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform vec4 deep_water_color : source_color = vec4(0.025, 0.16, 0.22, 1.0);
 uniform vec4 shallow_water_color : source_color = vec4(0.10, 0.34, 0.40, 1.0);
