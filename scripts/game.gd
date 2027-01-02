@@ -99,7 +99,8 @@ var trail_width_current: float = 6.0
 var trail_width_target: float = 6.0
 var trail_width_change_countdown: int = 0
 var tire_mark_timer: float = 0.0
-var tire_mark_nodes: Array[MeshInstance3D] = []
+var tire_mark_transforms: Array[Transform3D] = []
+var tire_mark_multimesh_instance: MultiMeshInstance3D
 var tire_mark_material: StandardMaterial3D
 var dust_particles: Array[CPUParticles3D] = []
 var splash_particles: Array[CPUParticles3D] = []
@@ -177,6 +178,7 @@ func _ready() -> void:
 	tire_mark_material.albedo_color = Color(0.12, 0.075, 0.045, 0.34)
 	tire_mark_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tire_mark_material.roughness = 1.0
+	_setup_tire_mark_multimesh()
 	water_material = ShaderMaterial.new()
 	water_material.shader = WaterShader
 	bridge_material = StandardMaterial3D.new()
@@ -1449,6 +1451,22 @@ func _add_colored_surface_triangle(surface: SurfaceTool, a: Vector3, b: Vector3,
 		surface.add_vertex(vertex)
 
 
+func _setup_tire_mark_multimesh() -> void:
+	var mark_mesh := BoxMesh.new()
+	mark_mesh.size = Vector3(0.72, 0.008, 0.13)
+	var mark_multimesh := MultiMesh.new()
+	mark_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	mark_multimesh.mesh = mark_mesh
+	mark_multimesh.instance_count = 180
+	mark_multimesh.visible_instance_count = 0
+	tire_mark_multimesh_instance = MultiMeshInstance3D.new()
+	tire_mark_multimesh_instance.name = "TireMarkBatch"
+	tire_mark_multimesh_instance.multimesh = mark_multimesh
+	tire_mark_multimesh_instance.material_override = tire_mark_material
+	tire_mark_multimesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(tire_mark_multimesh_instance)
+
+
 func _update_visual_effects(delta: float) -> void:
 	if not is_instance_valid(vehicle) or not run_active:
 		return
@@ -1531,22 +1549,17 @@ func _update_visual_effects(delta: float) -> void:
 			continue
 		# wheel_contact_points stores the wheel centre; place the mark at the actual ground contact.
 		var contact: Vector3 = vehicle.wheel_contact_points[wheel_index] - vehicle.wheel_contact_normals[wheel_index] * 0.36
-		var mark := MeshInstance3D.new()
-		var mark_mesh := BoxMesh.new()
-		mark_mesh.size = Vector3(0.72, 0.008, 0.13)
-		mark.mesh = mark_mesh
-		mark.material_override = tire_mark_material
-		mark.position = contact + vehicle.wheel_contact_normals[wheel_index] * 0.012
 		var mark_forward: Vector3 = forward.slide(vehicle.wheel_contact_normals[wheel_index]).normalized()
 		var mark_side: Vector3 = mark_forward.cross(vehicle.wheel_contact_normals[wheel_index]).normalized()
-		mark.basis = Basis(mark_forward, vehicle.wheel_contact_normals[wheel_index], mark_side)
-		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		terrain_root.add_child(mark)
-		tire_mark_nodes.append(mark)
-	while tire_mark_nodes.size() > 180:
-		var oldest: Variant = tire_mark_nodes.pop_front()
-		if is_instance_valid(oldest):
-			oldest.queue_free()
+		var mark_basis := Basis(mark_forward, vehicle.wheel_contact_normals[wheel_index], mark_side)
+		var mark_transform := Transform3D(mark_basis, contact + vehicle.wheel_contact_normals[wheel_index] * 0.012)
+		tire_mark_transforms.append(mark_transform)
+		if tire_mark_transforms.size() > 180:
+			tire_mark_transforms.pop_front()
+		var mark_multimesh: MultiMesh = tire_mark_multimesh_instance.multimesh
+		mark_multimesh.visible_instance_count = tire_mark_transforms.size()
+		for mark_index in range(tire_mark_transforms.size()):
+			mark_multimesh.set_instance_transform(mark_index, tire_mark_transforms[mark_index])
 
 
 func _create_rock(x: float, terrain_ground_y: float, radius: float, lane_z: float) -> void:
@@ -2052,7 +2065,9 @@ func _start_run() -> void:
 			particles.emitting = false
 	splash_particles.clear()
 	surface_hazards.clear()
-	tire_mark_nodes.clear()
+	tire_mark_transforms.clear()
+	if is_instance_valid(tire_mark_multimesh_instance):
+		tire_mark_multimesh_instance.multimesh.visible_instance_count = 0
 	tire_mark_timer = 0.0
 	soft_bridge_planks.clear()
 	soft_bridge_rope_segments.clear()
