@@ -1341,7 +1341,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		var visual := MeshInstance3D.new()
 		visual.mesh = plank_mesh
 		visual.material_override = bridge_material
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plank.add_child(visual)
 		var collision := CollisionShape3D.new()
 		var plank_shape := BoxShape3D.new()
@@ -1351,6 +1351,16 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		terrain_root.add_child(plank)
 		bridge_planks.append(plank)
 		soft_bridge_planks.append({"body": plank, "x": plank_x, "base_y": plank_base_y, "displacement": 0.0, "velocity": 0.0})
+	# A single hidden shadow caster gives the bridge one clean ground shadow
+	# without each overlapping plank casting shadows onto its neighbours.
+	var bridge_shadow := MeshInstance3D.new()
+	var bridge_shadow_mesh := BoxMesh.new()
+	bridge_shadow_mesh.size = Vector3(bridge_length, 0.12, 2.6)
+	bridge_shadow.mesh = bridge_shadow_mesh
+	bridge_shadow.position = Vector3(start_x + bridge_length * 0.5, (start_y + end_y) * 0.5 - 0.28, lane_z)
+	bridge_shadow.rotation.z = slope
+	bridge_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	terrain_root.add_child(bridge_shadow)
 	# No grass panels are attached to the bridge: keep the timber deck and open underside visually clean.
 
 	# Keep both bridge sides completely open: falling off is part of the gameplay.
