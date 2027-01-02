@@ -2326,6 +2326,8 @@ func _setup_touch_controls() -> void:
 	touch_layer = CanvasLayer.new()
 	touch_layer.name = "TouchControls"
 	add_child(touch_layer)
+	_add_touch_button(touch_layer, "LEFT", "tilt_left", Vector2(570, 520), Vector2(120, 72))
+	_add_touch_button(touch_layer, "RIGHT", "tilt_right", Vector2(700, 520), Vector2(120, 72))
 	_add_touch_button(touch_layer, "BRAKE", "brake", Vector2(850, 520), Vector2(130, 72))
 	_add_touch_button(touch_layer, "GAS", "accelerate", Vector2(990, 520), Vector2(150, 72))
 
