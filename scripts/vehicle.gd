@@ -78,7 +78,7 @@ func _ready() -> void:
 	# Raycast springs provide the normal ride feel. A smaller, low-friction
 	# chassis collider is retained as a hard safety limit for extreme impacts.
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 5
 	var safety_material: PhysicsMaterial = PhysicsMaterial.new()
 	safety_material.friction = 0.0
 	safety_material.bounce = 0.0
