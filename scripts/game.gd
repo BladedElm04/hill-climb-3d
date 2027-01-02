@@ -46,7 +46,6 @@ var menu_layer: CanvasLayer
 var game_over_panel: PanelContainer
 var garage_panel: PanelContainer
 var menu_panel: PanelContainer
-var segment_material: StandardMaterial3D
 var terrain_materials: Array[ShaderMaterial] = []
 var terrain_side_material: ShaderMaterial
 var grass_tuft_materials: Array[StandardMaterial3D] = []
@@ -117,7 +116,6 @@ var rain_strength: float = 0.0
 var vehicle_mud: float = 0.0
 var vehicle_dust: float = 0.0
 var vehicle_water_stains: float = 0.0
-var backdrop_sky: ColorRect
 var backdrop_far: Polygon2D
 var backdrop_mid: Polygon2D
 var backdrop_near: Polygon2D
@@ -137,11 +135,6 @@ func _ready() -> void:
 	pickup_root = Node3D.new()
 	pickup_root.name = "Pickups"
 	add_child(pickup_root)
-	segment_material = StandardMaterial3D.new()
-	segment_material.albedo_texture = _build_dirt_texture()
-	segment_material.uv1_triplanar = true
-	segment_material.uv1_scale = Vector3(0.22, 0.22, 0.22)
-	segment_material.roughness = 1.0
 	dirt_ground_texture = _prepare_ground_texture(DirtAlbedo)
 	grass_ground_texture = _prepare_ground_texture(GrassAlbedo)
 	dirt_normal_texture = _prepare_ground_texture(DirtNormal)
@@ -569,10 +562,6 @@ func _update_environment_cycle(delta: float) -> void:
 		world_environment.ambient_light_energy = lerpf(0.22, 0.82, daylight) * (1.0 - rain_strength * 0.22)
 		world_environment.fog_light_color = Color(0.34, 0.40, 0.47).lerp(Color(0.69, 0.77, 0.81), daylight)
 		world_environment.fog_density = 0.0020 + rain_strength * 0.0014
-	if is_instance_valid(backdrop_sky):
-		backdrop_sky.color = Color(0.018, 0.028, 0.065).lerp(Color(0.43, 0.68, 0.86), daylight)
-		if rain_strength > 0.05:
-			backdrop_sky.color = backdrop_sky.color.lerp(Color(0.22, 0.28, 0.34), rain_strength * 0.62)
 	if is_instance_valid(backdrop_far):
 		backdrop_far.color = Color(0.035, 0.075, 0.10).lerp(Color(0.34, 0.48, 0.48), daylight)
 		backdrop_mid.color = Color(0.025, 0.055, 0.065).lerp(Color(0.22, 0.37, 0.30), daylight)
@@ -711,7 +700,7 @@ func _generate_until(target_x: float) -> void:
 				var log_lane: int = rng.randi_range(0, 2)
 				_create_fallen_log(log_x, log_ground_y, float(log_lane - 1) * 2.20)
 		# Reward short clusters of coins on demanding climbs and crests.
-		# Each cluster has at most five coins arranged in a shallow arc.
+		# Each cluster has at most six coins arranged in a shallow arc.
 		if next_x > 90.0 and not in_soft_bridge and rng.randf() < 0.24:
 			var coin_count: int = rng.randi_range(3, 6)
 			var coin_start_x: float = next_x + rng.randf_range(2.5, 4.0)
@@ -799,26 +788,6 @@ func _create_track_segment(x1: float, y1: float, x2: float, y2: float) -> void:
 			var bush_y: float = (y1 + y2) * 0.5 + 0.05 - cos(segment_slope) * bush_drop
 			var bush_x: float = tree_x + sin(segment_slope) * bush_drop
 			_create_background_bush(Vector3(bush_x, bush_y, bush_z), rng.randf_range(0.62, 0.82))
-
-
-func _build_dirt_texture() -> ImageTexture:
-	var image: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var texture_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	texture_rng.seed = 734921
-	for y: int in range(128):
-		for x: int in range(128):
-			var grain: float = texture_rng.randf()
-			var variation: float = texture_rng.randf_range(-0.035, 0.035)
-			var base_color: Color = Color(0.34, 0.255, 0.18)
-			if grain > 0.965:
-				base_color = Color(0.20, 0.155, 0.115)
-			elif grain < 0.045:
-				base_color = Color(0.43, 0.335, 0.245)
-			base_color.r = clampf(base_color.r + variation, 0.0, 1.0)
-			base_color.g = clampf(base_color.g + variation, 0.0, 1.0)
-			base_color.b = clampf(base_color.b + variation, 0.0, 1.0)
-			image.set_pixel(x, y, base_color)
-	return ImageTexture.create_from_image(image)
 
 
 func _build_ground_textures() -> Array[ImageTexture]:
@@ -1131,109 +1100,6 @@ func _create_ground_pebbles(parent: Node3D, side: float, segment_length: float) 
 		)
 		parent.add_child(pebble)
 
-
-func _create_distant_mountain_range(world_position: Vector3, width: float, height: float, depth: float, mountain_color: Color) -> void:
-	# Build a real foothill mass first. Its sides slope outward toward the valley,
-	# so the ridge cannot read as a floating strip of waves.
-	var base_vertices: Array[Vector3] = [
-		Vector3(-width * 0.43, height * 0.18, -depth * 0.48),
-		Vector3(width * 0.43, height * 0.18, -depth * 0.48),
-		Vector3(width * 0.43, height * 0.18, depth * 0.48),
-		Vector3(-width * 0.43, height * 0.18, depth * 0.48),
-		Vector3(-width * 0.58, -height * 0.42, -depth * 0.62),
-		Vector3(width * 0.58, -height * 0.42, -depth * 0.62),
-		Vector3(width * 0.58, -height * 0.42, depth * 0.62),
-		Vector3(-width * 0.58, -height * 0.42, depth * 0.62)
-	]
-	var base_surface := SurfaceTool.new()
-	base_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for vertex_index in [0, 1, 2, 0, 2, 3, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 4, 7, 6, 4, 6, 5]:
-		base_surface.add_vertex(base_vertices[vertex_index])
-	base_surface.generate_normals()
-	var base := MeshInstance3D.new()
-	base.name = "MountainFoothillMass"
-	base.mesh = base_surface.commit()
-	base.position = world_position
-	var base_material := StandardMaterial3D.new()
-	base_material.albedo_color = mountain_color.darkened(0.22)
-	base_material.roughness = 1.0
-	base_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	base.material_override = base_material
-	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	terrain_root.add_child(base)
-
-	# Broad foothills create the mountain's lower body; irregular peaks rise
-	# from that continuous mass instead of sitting on a flat horizon line.
-	var peak_centers: Array[float] = []
-	var peak_heights: Array[float] = []
-	var peak_widths: Array[float] = []
-	var peak_count: int = rng.randi_range(4, 7)
-	for peak_index in range(peak_count):
-		peak_centers.append(lerpf(-0.40, 0.40, float(peak_index) / float(maxi(peak_count - 1, 1))) + rng.randf_range(-0.085, 0.085))
-		peak_heights.append(rng.randf_range(0.52, 1.0))
-		peak_widths.append(rng.randf_range(0.12, 0.25))
-	var x_steps: int = 84
-	var depth_steps: int = 10
-	var vertices: Array[Vector3] = []
-	var colors: Array[Color] = []
-	for depth_index in range(depth_steps + 1):
-		var depth_t: float = float(depth_index) / float(depth_steps)
-		var z: float = lerpf(depth * 0.5, -depth * 0.5, depth_t)
-		var depth_profile: float = 0.82 + sin(depth_t * PI) * 0.18
-		for x_index in range(x_steps + 1):
-			var x_t: float = float(x_index) / float(x_steps)
-			var normalized_x: float = x_t - 0.5
-			var foothill_profile: float = 0.16 + pow(maxf(sin(x_t * PI), 0.0), 0.62) * 0.20
-			var ridge_height: float = foothill_profile
-			for peak_index in range(peak_count):
-				var distance_to_peak: float = (normalized_x - peak_centers[peak_index]) / peak_widths[peak_index]
-				var peak_shape: float = exp(-distance_to_peak * distance_to_peak * 1.35)
-				ridge_height += peak_shape * peak_heights[peak_index] * 0.68
-			var erosion: float = sin(normalized_x * 17.0 + float(depth_index) * 0.29) * 0.025
-			erosion += sin(normalized_x * 39.0 + float(depth_index) * 0.67) * 0.010
-			var y: float = height * maxf(0.16, (ridge_height + erosion) * depth_profile)
-			vertices.append(Vector3((x_t - 0.5) * width, y, z))
-			var height_tint: float = clampf(y / maxf(height, 0.001), 0.0, 1.0)
-			var shade: float = 0.76 + height_tint * 0.25 + sin(x_t * 11.0 + depth_t * 3.0) * 0.025
-			colors.append(Color(mountain_color.r * shade, mountain_color.g * shade, mountain_color.b * shade))
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for depth_index in range(depth_steps):
-		for x_index in range(x_steps):
-			var a: int = depth_index * (x_steps + 1) + x_index
-			var b: int = a + 1
-			var c: int = a + x_steps + 1
-			var d: int = c + 1
-			for vertex_index in [a, c, b, b, c, d]:
-				surface.set_color(colors[vertex_index])
-				surface.add_vertex(vertices[vertex_index])
-	surface.generate_normals()
-	var mountain := MeshInstance3D.new()
-	mountain.name = "DistantMountainRange"
-	mountain.mesh = surface.commit()
-	mountain.position = world_position
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	material.roughness = 1.0
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mountain.material_override = material
-	mountain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	terrain_root.add_child(mountain)
-
-	# Plant trees and shrubs on the lower third of the actual foothill mass.
-	# Their roots sit well below the ridge origin, not halfway up the mountain.
-	var vegetation_count: int = int(clampf(width / 5.5, 16.0, 28.0))
-	for vegetation_index in range(vegetation_count):
-		var progress: float = (float(vegetation_index) + rng.randf_range(0.12, 0.88)) / float(vegetation_count)
-		var tree_x: float = world_position.x + (progress - 0.5) * width * 0.94
-		var local_profile: float = 0.16 + pow(maxf(sin(progress * PI), 0.0), 0.62) * 0.20
-		var tree_y: float = world_position.y + height * (local_profile * 0.42 - 0.25)
-		var tree_z: float = world_position.z + depth * rng.randf_range(0.32, 0.47)
-		if rng.randf() < 0.68:
-			_create_background_tree(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.72, 1.45))
-		else:
-			_create_background_bush(Vector3(tree_x, tree_y, tree_z), rng.randf_range(0.75, 1.45))
 
 func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float, center_z: float = 0.0) -> void:
 	# Decorative geometry only: no collision, no effect on vehicle handling.
