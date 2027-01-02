@@ -619,7 +619,7 @@ func _create_mud_splatter_visuals() -> void:
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.mesh = layer_mesh
-		batch.instance_count = 26
+		batch.instance_count = 32
 		var instance_index := 0
 		for side: float in [-1.0, 1.0]:
 			for patch_index in range(10):
@@ -637,6 +637,14 @@ func _create_mud_splatter_visuals() -> void:
 			hood_scale *= 1.0 if layer_index == 0 else (0.78 if layer_index == 1 else 0.58)
 			batch.set_instance_transform(instance_index, Transform3D(Basis.from_scale(hood_scale), Vector3(hood_x, 0.696, hood_z)))
 			instance_index += 1
+		for face_x in [-1.38, 1.30]:
+			for patch_index in range(3):
+				var face_y := patch_rng.randf_range(0.16, 0.46)
+				var face_z := patch_rng.randf_range(-0.52, 0.52)
+				var face_scale := Vector3(0.006, patch_rng.randf_range(0.035, 0.085), patch_rng.randf_range(0.045, 0.12))
+				face_scale *= 1.0 if layer_index == 0 else (0.78 if layer_index == 1 else 0.58)
+				batch.set_instance_transform(instance_index, Transform3D(Basis.from_scale(face_scale), Vector3(face_x, face_y, face_z)))
+				instance_index += 1
 		var layer_node := MultiMeshInstance3D.new()
 		layer_node.name = "VehicleDirtLayer%d" % layer_index
 		layer_node.multimesh = batch
