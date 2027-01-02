@@ -1130,6 +1130,25 @@ func _create_valley_backdrop(x1: float, y1: float, x2: float, y2: float, center_
 	valley_floor_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	terrain_root.add_child(valley_floor_visual)
 
+	# Soft fake shadow on the distant valley floor. Keeping it as a surface tint
+	# avoids plank self-shadowing and oversized shadow-map artifacts on the deck.
+	var bridge_ground_shadow := MeshInstance3D.new()
+	bridge_ground_shadow.name = "BridgeDistantGroundShadow"
+	var bridge_ground_shadow_mesh := BoxMesh.new()
+	bridge_ground_shadow_mesh.size = Vector3(x2 - x1 + 1.0, 0.025, 3.8)
+	bridge_ground_shadow.mesh = bridge_ground_shadow_mesh
+	bridge_ground_shadow.position = Vector3(midpoint_x, valley_y + 0.015, center_z + 5.5)
+	bridge_ground_shadow.rotation.z = valley_slope
+	var bridge_ground_shadow_material := StandardMaterial3D.new()
+	bridge_ground_shadow_material.albedo_color = Color(0.025, 0.035, 0.045, 0.32)
+	bridge_ground_shadow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bridge_ground_shadow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bridge_ground_shadow_material.no_depth_test = false
+	bridge_ground_shadow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bridge_ground_shadow.material_override = bridge_ground_shadow_material
+	bridge_ground_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_root.add_child(bridge_ground_shadow)
+
 	# A narrow, gently winding river sits in the valley. It is most apparent
 	# through bridge gaps and remains below the playable surface everywhere.
 	var river := MeshInstance3D.new()
@@ -1642,10 +1661,11 @@ func _create_fallen_log(x: float, terrain_ground_y: float, lane_z: float) -> voi
 	trunk_visual.material_override = tree_trunk_materials[rng.randi_range(0, tree_trunk_materials.size() - 1)]
 	log_body.add_child(trunk_visual)
 	var collision := CollisionShape3D.new()
-	# A slightly oversized box collider makes the log a reliable, readable ramp
-	# instead of allowing the chassis to slip through a thin cylinder contact.
-	var trunk_shape := BoxShape3D.new()
-	trunk_shape.size = Vector3(log_radius * 2.2, log_radius * 2.0, log_length * 1.08)
+	# Preserve the original cylindrical collision so the log behaves as it did before.
+	# The visible trunk dimensions remain unchanged.
+	var trunk_shape := CylinderShape3D.new()
+	trunk_shape.radius = log_radius
+	trunk_shape.height = log_length
 	collision.shape = trunk_shape
 	log_body.add_child(collision)
 	terrain_root.add_child(log_body)
