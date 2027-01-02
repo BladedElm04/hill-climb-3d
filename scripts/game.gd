@@ -515,11 +515,11 @@ func _setup_environment() -> void:
 	rain_particles.initial_velocity_min = 19.0
 	rain_particles.initial_velocity_max = 25.0
 	rain_particles.gravity = Vector3(0.0, -3.0, 0.0)
-	rain_particles.scale_amount_min = 0.12
-	rain_particles.scale_amount_max = 0.18
+	rain_particles.scale_amount_min = 0.70
+	rain_particles.scale_amount_max = 1.0
 	rain_particles.color = Color(0.76, 0.86, 0.98, 0.88)
 	var rain_streak_mesh := BoxMesh.new()
-	rain_streak_mesh.size = Vector3(0.025, 0.62, 0.025)
+	rain_streak_mesh.size = Vector3(0.018, 0.42, 0.018)
 	var rain_streak_material := StandardMaterial3D.new()
 	rain_streak_material.albedo_color = Color(0.72, 0.83, 0.96, 0.82)
 	rain_streak_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
