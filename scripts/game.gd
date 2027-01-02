@@ -83,6 +83,7 @@ var game_finished := false
 var save := ConfigFile.new()
 var save_dirty: bool = false
 var save_elapsed: float = 0.0
+var language_code: String = "en"
 var upgrades := {"engine": 0, "suspension": 0, "tires": 0, "fuel": 0}
 var upgrade_costs := {"engine": 100, "suspension": 100, "tires": 100, "fuel": 100}
 var upgrade_labels := {}
@@ -1425,7 +1426,7 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	sign_root.add_child(board)
 
 	var message := Label3D.new()
-	message.text = "BRIDGE AHEAD\nUSE " + ("LEFT" if lane_z < -0.5 else ("RIGHT" if lane_z > 0.5 else "CENTER"))
+	message.text = tr("BRIDGE AHEAD") + "\n" + tr("USE LEFT" if lane_z < -0.5 else ("USE RIGHT" if lane_z > 0.5 else "USE CENTER"))
 	message.font_size = 32
 	message.pixel_size = 0.008
 	message.width = 1.58
@@ -2013,33 +2014,33 @@ func _setup_hud() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 3)
 	panel.add_child(column)
-	distance_label = _make_label(column, "DISTANCE  0000 m", 19)
-	speed_label = _make_label(column, "SPEED  000 km/h", 15)
-	rpm_label = _make_label(column, "RPM  0900", 14)
+	distance_label = _make_label(column, tr("DISTANCE  0000 m"), 19)
+	speed_label = _make_label(column, tr("SPEED  000 km/h"), 15)
+	rpm_label = _make_label(column, tr("RPM  0900"), 14)
 	var turbo_row := HBoxContainer.new()
 	column.add_child(turbo_row)
-	_make_label(turbo_row, "TURBO", 14)
+	_make_label(turbo_row, tr("TURBO"), 14)
 	turbo_bar = ProgressBar.new()
 	turbo_bar.custom_minimum_size = Vector2(155, 16)
 	turbo_bar.max_value = 100.0
 	turbo_bar.value = 0.0
 	turbo_bar.show_percentage = false
 	turbo_row.add_child(turbo_bar)
-	coins_label = _make_label(column, "COINS  0", 15)
+	coins_label = _make_label(column, tr("COINS  0"), 15)
 	var fuel_row := HBoxContainer.new()
 	column.add_child(fuel_row)
-	_make_label(fuel_row, "FUEL", 14)
+	_make_label(fuel_row, tr("FUEL"), 14)
 	fuel_bar = ProgressBar.new()
 	fuel_bar.custom_minimum_size = Vector2(155, 18)
 	fuel_bar.max_value = fuel_capacity
 	fuel_bar.value = fuel_capacity
 	fuel_bar.show_percentage = false
 	fuel_row.add_child(fuel_bar)
-	checkpoint_label = _make_label(column, "NEXT CHECKPOINT  500 m", 12)
+	checkpoint_label = _make_label(column, tr("NEXT CHECKPOINT  500 m"), 12)
 	status_label = _make_label(layer, "", 18)
 	status_label.position = Vector2(440, 22)
 	reset_button = Button.new()
-	reset_button.text = "RESET RUN"
+	reset_button.text = tr("RESET RUN")
 	reset_button.custom_minimum_size = Vector2(150, 44)
 	reset_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	reset_button.offset_left = -170.0
@@ -2050,7 +2051,7 @@ func _setup_hud() -> void:
 	reset_button.pressed.connect(_reset_run)
 	layer.add_child(reset_button)
 	var controls := Label.new()
-	controls.text = "W / ↑ GAS     S / ↓ BRAKE     A / ← LEFT LANE     D / → RIGHT LANE"
+	controls.text = tr("W / ↑ GAS     S / ↓ BRAKE     A / ← LEFT LANE     D / → RIGHT LANE")
 	controls.position = Vector2(22, 670)
 	controls.add_theme_font_size_override("font_size", 14)
 	layer.add_child(controls)
@@ -2065,13 +2066,13 @@ func _make_label(parent: Node, value: String, size: int) -> Label:
 
 
 func _update_hud() -> void:
-	distance_label.text = "DISTANCE  %04d m" % int(run_distance)
-	speed_label.text = "SPEED  %03d km/h" % int(vehicle.linear_velocity.length() * 3.6)
+	distance_label.text = tr("DISTANCE  %04d m") % int(run_distance)
+	speed_label.text = tr("SPEED  %03d km/h") % int(vehicle.linear_velocity.length() * 3.6)
 	rpm_label.text = "RPM  %04d" % int(vehicle.engine_rpm)
 	turbo_bar.value = vehicle.turbo_charge
-	coins_label.text = "COINS  %d  (+%d)" % [coins, run_coins]
+	coins_label.text = tr("COINS  %d  (+%d)") % [coins, run_coins]
 	fuel_bar.value = fuel
-	checkpoint_label.text = "NEXT CHECKPOINT  %d m" % int(checkpoint_next)
+	checkpoint_label.text = tr("NEXT CHECKPOINT  %d m") % int(checkpoint_next)
 
 
 func _reach_checkpoint() -> void:
@@ -2080,7 +2081,7 @@ func _reach_checkpoint() -> void:
 	checkpoint_bonus += 10
 	checkpoint_next += CHECKPOINT_DISTANCE
 	_save_game()
-	status_label.text = "CHECKPOINT! +%d COINS" % (checkpoint_bonus - 10)
+	status_label.text = tr("CHECKPOINT! +%d COINS") % (checkpoint_bonus - 10)
 	_animate_status_feedback(Color(1.0, 0.82, 0.22))
 
 
@@ -2101,11 +2102,11 @@ func _on_pickup_collected(kind: String) -> void:
 		run_coins += 1
 	elif kind == "fuel":
 		fuel = fuel_capacity
-		status_label.text = "FUEL FULL"
+		status_label.text = tr("FUEL FULL")
 		_animate_status_feedback(Color(0.36, 1.0, 0.42))
 	save_dirty = true
 	if kind == "coin":
-		status_label.text = "+1 COIN"
+		status_label.text = tr("+1 COIN")
 		_animate_status_feedback(Color(1.0, 0.78, 0.18))
 
 
@@ -2229,35 +2230,42 @@ func _show_main_menu() -> void:
 	_clear_menu()
 	menu_panel = _make_menu_panel("HILL CLIMB 3D")
 	var column := menu_panel.get_child(0) as VBoxContainer
-	_make_label(column, "BEST DISTANCE  %d m" % int(best_distance), 15)
-	_make_label(column, "Winding roads. One more run.", 13)
-	_add_menu_button(column, "START DRIVE", _start_run)
-	_add_menu_button(column, "GARAGE / UPGRADES", _show_garage)
-	_add_menu_button(column, "QUIT", func(): get_tree().quit())
+	_make_label(column, tr("BEST DISTANCE  %d m") % int(best_distance), 15)
+	_make_label(column, tr("Winding roads. One more run."), 13)
+	_add_menu_button(column, tr("START DRIVE"), _start_run)
+	_add_menu_button(column, tr("GARAGE / UPGRADES"), _show_garage)
+	_add_menu_button(column, tr("QUIT"), func(): get_tree().quit())
+	_make_label(column, tr("LANGUAGE / IDIOMA"), 12)
+	var language_option := OptionButton.new()
+	language_option.add_item(tr("ENGLISH"), 0)
+	language_option.add_item(tr("PORTUGUESE"), 1)
+	language_option.selected = 1 if language_code == "pt_BR" else 0
+	language_option.item_selected.connect(_on_language_selected)
+	column.add_child(language_option)
 
 
 func _show_game_over(reason: String) -> void:
 	_clear_menu()
 	menu_panel = _make_menu_panel("RUN OVER")
 	var column := menu_panel.get_child(0) as VBoxContainer
-	_make_label(column, reason, 17)
-	_make_label(column, "DISTANCE  %d m" % int(run_distance), 15)
-	_make_label(column, "COINS EARNED  %d" % run_coins, 15)
-	_add_menu_button(column, "TRY AGAIN", _start_run)
-	_add_menu_button(column, "GARAGE", _show_garage)
-	_add_menu_button(column, "MAIN MENU", _show_main_menu)
+	_make_label(column, tr(reason), 17)
+	_make_label(column, tr("DISTANCE  %d m") % int(run_distance), 15)
+	_make_label(column, tr("COINS EARNED  %d") % run_coins, 15)
+	_add_menu_button(column, tr("TRY AGAIN"), _start_run)
+	_add_menu_button(column, tr("GARAGE"), _show_garage)
+	_add_menu_button(column, tr("MAIN MENU"), _show_main_menu)
 
 
 func _show_garage() -> void:
 	_clear_menu()
 	menu_panel = _make_menu_panel("GARAGE")
 	var column := menu_panel.get_child(0) as VBoxContainer
-	_make_label(column, "AVAILABLE COINS  %d" % coins, 16)
-	_make_upgrade_row(column, "ENGINE", "engine", "More acceleration")
-	_make_upgrade_row(column, "SUSPENSION", "suspension", "Less bouncing and better landing control")
-	_make_upgrade_row(column, "TIRES", "tires", "Better grip and stability")
-	_make_upgrade_row(column, "FUEL TANK", "fuel", "More time per run")
-	_add_menu_button(column, "BACK TO MENU", _show_main_menu)
+	_make_label(column, tr("AVAILABLE COINS  %d") % coins, 16)
+	_make_upgrade_row(column, tr("ENGINE"), "engine", tr("More acceleration"))
+	_make_upgrade_row(column, tr("SUSPENSION"), "suspension", tr("Less bouncing and better landing control"))
+	_make_upgrade_row(column, tr("TIRES"), "tires", tr("Better grip and stability"))
+	_make_upgrade_row(column, tr("FUEL TANK"), "fuel", tr("More time per run"))
+	_add_menu_button(column, tr("BACK TO MENU"), _show_main_menu)
 
 
 func _make_upgrade_row(parent: VBoxContainer, title: String, key: String, description: String) -> void:
@@ -2265,11 +2273,11 @@ func _make_upgrade_row(parent: VBoxContainer, title: String, key: String, descri
 	parent.add_child(row)
 	var level := int(upgrades[key])
 	var cost := int(upgrade_costs[key] * pow(1.65, level))
-	var label := _make_label(row, "%s  LV.%d  -  %d COINS" % [title, level, cost], 14)
+	var label := _make_label(row, tr("%s  LV.%d  -  %d COINS") % [title, level, cost], 14)
 	upgrade_labels[key] = label
 	_make_label(row, description, 11)
 	var button := Button.new()
-	button.text = "UPGRADE"
+	button.text = tr("UPGRADE")
 	button.disabled = level >= 8 or coins < cost
 	button.pressed.connect(_buy_upgrade.bind(key, cost))
 	row.add_child(button)
@@ -2294,7 +2302,7 @@ func _make_menu_panel(title: String) -> PanelContainer:
 	column.add_theme_constant_override("separation", 9)
 	panel.add_child(column)
 	var heading := Label.new()
-	heading.text = title
+	heading.text = tr(title)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size", 30)
 	column.add_child(heading)
@@ -2303,7 +2311,7 @@ func _make_menu_panel(title: String) -> PanelContainer:
 
 func _add_menu_button(parent: VBoxContainer, caption: String, callback: Callable) -> void:
 	var button := Button.new()
-	button.text = caption
+	button.text = tr(caption)
 	button.custom_minimum_size = Vector2(0, 42)
 	button.pressed.connect(callback)
 	parent.add_child(button)
@@ -2321,15 +2329,25 @@ func _clear_menu() -> void:
 
 func _load_save() -> void:
 	save.load("user://hill_climb_save.cfg")
+	language_code = str(save.get_value("settings", "language", "en"))
+	TranslationServer.set_locale(language_code)
 	coins = int(save.get_value("progress", "coins", 0))
 	best_distance = float(save.get_value("progress", "best_distance", 0.0))
 	for key in upgrades.keys():
 		upgrades[key] = int(save.get_value("upgrades", key, 0))
 
 
+func _on_language_selected(index: int) -> void:
+	language_code = "pt_BR" if index == 1 else "en"
+	TranslationServer.set_locale(language_code)
+	_save_game()
+	_show_main_menu()
+
+
 func _save_game() -> void:
 	save_dirty = false
 	save_elapsed = 0.0
+	save.set_value("settings", "language", language_code)
 	save.set_value("progress", "coins", coins)
 	save.set_value("progress", "best_distance", best_distance)
 	for key in upgrades.keys():
