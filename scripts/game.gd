@@ -458,8 +458,8 @@ func _update_soft_bridges(delta: float) -> void:
 		if cable == null or start_plank == null or end_plank == null:
 			continue
 		var side: float = float(rope_data["side"])
-		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 1.3)
-		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.08, side * 1.3)
+		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.62, side * 1.3)
+		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.62, side * 1.3)
 		var rope_vector: Vector3 = rope_end - rope_start
 		var rope_length: float = rope_vector.length()
 		cable.position = (rope_start + rope_end) * 0.5
