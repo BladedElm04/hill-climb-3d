@@ -1453,6 +1453,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		var visual := MeshInstance3D.new()
 		visual.mesh = plank_mesh
 		visual.material_override = bridge_material
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plank.add_child(visual)
 		var collision := CollisionShape3D.new()
 		var plank_shape := BoxShape3D.new()
