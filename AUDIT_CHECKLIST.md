@@ -1,0 +1,49 @@
+# Checklist de auditoria — Hill Climb 3D
+
+Este arquivo acompanha as correções da auditoria e separa implementação de validação no Godot. Uma implementação marcada como concluída ainda precisa de teste em runtime quando indicado.
+
+## Correções visuais e de obstáculos
+
+- [x] Reposicionar a placa de aviso para fora da linha das árvores, no acostamento esquerdo.
+- [x] Deixar a placa vertical, sem inclinação lateral, e alinhar os postes individualmente ao barranco.
+- [x] Manter o texto da placa dentro da área útil da placa.
+- [x] Restaurar os cabos laterais da ponte à altura visual anterior.
+- [x] Substituir o collider cilíndrico fino do tronco por um collider em caixa ligeiramente maior, sem alterar a suspensão global.
+- [x] Aumentar a frequência de geração de lama e água em trechos com inclinação moderada.
+- [x] Elevar um pouco as superfícies de lama/água para reduzir z-fighting com a pista.
+- [x] Permitir renderização da água pelos dois lados da malha.
+- [ ] Testar no Godot se o jipe colide com os troncos e se a transposição continua divertida, sem atravessar.
+- [ ] Confirmar visualmente que água e lama voltaram a aparecer e que não ficam sobrepostas à pista.
+
+## Problemas críticos da auditoria
+
+- [ ] C1 — Verificar e corrigir trechos de subida onde o jipe pode ficar preso; não alterar a física global sem teste manual.
+- [ ] C2 — Validar troncos em velocidade baixa e alta, nas três faixas, e conferir se não arremessam o jipe de forma exagerada.
+- [ ] C3 — Testar aproximação e entrada das pontes, incluindo troca de faixa com antecedência e indicação da faixa correta na placa.
+- [ ] C4 — Testar os controles de faixa em um celular real.
+
+## Outros itens importantes
+
+- [ ] I2 — Confirmar que postes e objetos laterais acompanham corretamente a inclinação do barranco.
+- [ ] I3 — Confirmar que as tábuas da ponte não apresentam anéis/artefatos de sombra.
+- [ ] I4 — Confirmar a visibilidade das manchas de lama na carroceria, laterais, frente e traseira.
+- [ ] I5 — Confirmar a visibilidade das gotas de chuva em diferentes condições de iluminação.
+- [ ] Verificar se o carro encerra a partida corretamente após cair ao sair da ponte.
+- [ ] Verificar se a inclinação lateral adquirida na ponte é bloqueada ao sair dela.
+
+## Melhorias de desempenho e apresentação
+
+- [x] Agrupar marcas de pneus em MultiMesh.
+- [x] Separar o RNG do clima do RNG do terreno.
+- [x] Remover código e variáveis sem uso identificados na auditoria.
+- [x] Adicionar seleção de idioma English / Português e persistir a preferência.
+- [ ] Criar relevo visual no vale sob as pontes.
+- [ ] Medir FPS e draw calls na Intel Iris Xe.
+- [ ] Testar em dispositivo Android real.
+- [ ] Revisar a interface e a legibilidade dos menus em ambas as línguas.
+
+## Validação final
+
+- [ ] Abrir o projeto no Godot 4.8 e confirmar zero erros de parser.
+- [ ] Fazer uma corrida de teste cobrindo lama, água, troncos, subida e ponte.
+- [ ] Registrar capturas de tela dos itens visuais corrigidos.
