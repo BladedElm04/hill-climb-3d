@@ -642,7 +642,7 @@ func _create_mud_splatter_visuals() -> void:
 				var patch_y := patch_rng.randf_range(0.08, 0.47)
 				var patch_scale := Vector3(patch_rng.randf_range(0.07, 0.19), patch_rng.randf_range(0.035, 0.10), 0.006)
 				patch_scale *= 1.0 if layer_index == 0 else (0.78 if layer_index == 1 else 0.58)
-				var patch_transform := Transform3D(Basis.from_scale(patch_scale), Vector3(patch_x, patch_y, side * 0.626))
+				var patch_transform := Transform3D(Basis.from_scale(patch_scale), Vector3(patch_x, patch_y, side * 0.755))
 				batch.set_instance_transform(instance_index, patch_transform)
 				instance_index += 1
 		for patch_index in range(6):
