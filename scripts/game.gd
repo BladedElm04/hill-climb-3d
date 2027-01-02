@@ -1259,7 +1259,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) -> void:
 	var sign_root := Node3D.new()
 	sign_root.name = "BridgeWarningSign"
-	sign_root.position = Vector3(sign_x, ground_y, -9.2)
+	sign_root.position = Vector3(sign_x, ground_y, -7.2)
 	terrain_root.add_child(sign_root)
 
 	var post_material := StandardMaterial3D.new()
@@ -1270,12 +1270,12 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	post_mesh.bottom_radius = 0.075
 	post_mesh.height = 1.35
 	post_mesh.radial_segments = 8
-	var sign_center_drop: float = maxf(0.0, absf(-9.2) - 6.0) * 0.425
+	var sign_center_drop: float = maxf(0.0, absf(-7.2) - 6.0) * 0.425
 	for post_z in [-0.53, 0.53]:
 		var post := MeshInstance3D.new()
 		post.mesh = post_mesh
 		post.material_override = post_material
-		var post_world_z: float = -9.2 + post_z
+		var post_world_z: float = -7.2 + post_z
 		var post_bank_drop: float = maxf(0.0, absf(post_world_z) - 6.0) * 0.425
 		# The post bottom must meet the lower shoulder surface, not the road center height.
 		post.position = Vector3(0.0, 0.675 - post_bank_drop, post_z)
@@ -1336,7 +1336,7 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 		var visual := MeshInstance3D.new()
 		visual.mesh = plank_mesh
 		visual.material_override = bridge_material
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		plank.add_child(visual)
 		var collision := CollisionShape3D.new()
 		var plank_shape := BoxShape3D.new()
