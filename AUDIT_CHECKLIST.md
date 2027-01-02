@@ -6,8 +6,9 @@ Este arquivo acompanha as correções da auditoria e separa implementação de v
 
 - [x] Reposicionar a placa de aviso para fora da linha das árvores, no acostamento esquerdo.
 - [x] Deixar a placa vertical, sem inclinação lateral, e alinhar os postes individualmente ao barranco.
+- [x] Corrigir a altura da placa considerando a queda real do acostamento lateral; antes, o cálculo somava a queda em vez de descontá-la.
 - [x] Manter o texto da placa dentro da área útil da placa.
-- [x] Restaurar os cabos laterais da ponte à altura visual anterior.
+- [x] Remover completamente os cabos laterais da ponte; as laterais ficam abertas para preservar a mecânica de cair da ponte.
 - [x] Substituir o collider cilíndrico fino do tronco por um collider em caixa ligeiramente maior, sem alterar a suspensão global.
 - [x] Aumentar a frequência de geração de lama e água em trechos com inclinação moderada.
 - [x] Elevar um pouco as superfícies de lama/água para reduzir z-fighting com a pista.
