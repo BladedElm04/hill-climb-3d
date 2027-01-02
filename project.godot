@@ -183,7 +183,7 @@ tilt_right={
 }
 
 [internationalization]
-locale/translations=PackedStringArray("res://translations.csv")
+locale/translations=PackedStringArray("res://translations.en.translation", "res://translations.pt_BR.translation")
 
 [rendering]
 
