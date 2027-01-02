@@ -2068,7 +2068,7 @@ func _make_label(parent: Node, value: String, size: int) -> Label:
 func _update_hud() -> void:
 	distance_label.text = tr("DISTANCE  %04d m") % int(run_distance)
 	speed_label.text = tr("SPEED  %03d km/h") % int(vehicle.linear_velocity.length() * 3.6)
-	rpm_label.text = "RPM  %04d" % int(vehicle.engine_rpm)
+	rpm_label.text = tr("RPM  %04d") % int(vehicle.engine_rpm)
 	turbo_bar.value = vehicle.turbo_charge
 	coins_label.text = tr("COINS  %d  (+%d)") % [coins, run_coins]
 	fuel_bar.value = fuel
@@ -2369,7 +2369,7 @@ func _setup_touch_controls() -> void:
 
 func _add_touch_button(layer: CanvasLayer, caption: String, action: String, button_position: Vector2, button_size: Vector2) -> void:
 	var button := Button.new()
-	button.text = caption
+	button.text = tr(caption)
 	button.position = button_position
 	button.custom_minimum_size = button_size
 	button.add_theme_font_size_override("font_size", 18)
