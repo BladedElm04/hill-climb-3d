@@ -1396,7 +1396,9 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 		var post := MeshInstance3D.new()
 		post.mesh = post_mesh
 		post.material_override = post_material
-		post.position = Vector3(0.0, 0.675, post_z)
+		var post_world_z: float = -6.8 + post_z
+		var post_bank_drop: float = maxf(0.0, absf(post_world_z) - 6.0) * 0.425
+		post.position = Vector3(0.0, 0.675 - post_bank_drop, post_z)
 		sign_root.add_child(post)
 
 	var board_material := StandardMaterial3D.new()
@@ -1407,7 +1409,10 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	var board := MeshInstance3D.new()
 	board.mesh = board_mesh
 	board.material_override = board_material
-	board.position = Vector3(0.0, 1.30, 0.0)
+	var sign_bank_drop: float = (maxf(0.0, absf(-6.8 - 0.53) - 6.0) * 0.425 + maxf(0.0, absf(-6.8 + 0.53) - 6.0) * 0.425) * 0.5
+	var sign_bank_angle: float = atan(0.425)
+	board.position = Vector3(0.0, 1.30 - sign_bank_drop, 0.0)
+	board.rotation.x = -sign_bank_angle
 	sign_root.add_child(board)
 
 	var message := Label3D.new()
@@ -1420,8 +1425,8 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	message.outline_modulate = Color(1.0, 0.88, 0.38)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	message.position = Vector3(-0.066, 1.30, 0.0)
-	message.rotation.y = -PI / 2.0
+	message.position = Vector3(-0.066, 1.30 - sign_bank_drop, 0.0)
+	message.rotation = Vector3(-sign_bank_angle, -PI / 2.0, 0.0)
 	sign_root.add_child(message)
 
 
