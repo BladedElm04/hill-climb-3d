@@ -1411,17 +1411,17 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float) -> void:
 	sign_root.add_child(board)
 
 	var message := Label3D.new()
-	message.text = "BRIDGE\\nAHEAD"
-	message.font_size = 56
-	message.pixel_size = 0.009
-	message.width = 1.58
+	message.text = "BRIDGE\nAHEAD"
+	message.font_size = 40
+	message.pixel_size = 0.008
+	message.width = 1.52
 	message.modulate = Color(0.12, 0.10, 0.06)
 	message.outline_size = 5
 	message.outline_modulate = Color(1.0, 0.88, 0.38)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	message.position = Vector3(-0.066, 1.30, 0.0)
-	message.rotation.y = PI / 2.0
+	message.rotation.y = -PI / 2.0
 	sign_root.add_child(message)
 
 
