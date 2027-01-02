@@ -9,12 +9,15 @@ Este arquivo acompanha as correções da auditoria e separa implementação de v
 - [x] Corrigir a altura da placa considerando a queda real do acostamento lateral; antes, o cálculo somava a queda em vez de descontá-la.
 - [x] Manter o texto da placa dentro da área útil da placa.
 - [x] Remover completamente os cabos laterais da ponte; as laterais ficam abertas para preservar a mecânica de cair da ponte.
+- [x] Reativar sombras projetadas pelas tábuas da ponte sobre o vale.
+- [x] Aproximar a placa do acostamento, de z=-9.2 para z=-7.2, para ficar mais visível da câmera.
 - [x] Substituir o collider cilíndrico fino do tronco por um collider em caixa ligeiramente maior, sem alterar a suspensão global.
 - [x] Aumentar a frequência de geração de lama e água em trechos com inclinação moderada.
 - [x] Elevar um pouco as superfícies de lama/água para reduzir z-fighting com a pista.
 - [x] Permitir renderização da água pelos dois lados da malha.
 - [ ] Testar no Godot se o jipe colide com os troncos e se a transposição continua divertida, sem atravessar.
 - [ ] Confirmar visualmente que água e lama voltaram a aparecer e que não ficam sobrepostas à pista.
+- [ ] Confirmar visualmente a sombra da ponte no chão/vale e a posição mais próxima da placa.
 
 ## Problemas críticos da auditoria
 
