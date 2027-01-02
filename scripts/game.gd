@@ -458,7 +458,7 @@ func _update_soft_bridges(delta: float) -> void:
 		if cable == null or start_plank == null or end_plank == null:
 			continue
 		var side: float = float(rope_data["side"])
-		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.62, side * 1.3)
+		var rope_start: Vector3 = start_plank.position + Vector3(0.0, 0.08, side * 1.3)
 		var rope_end: Vector3 = end_plank.position + Vector3(0.0, 0.62, side * 1.3)
 		var rope_vector: Vector3 = rope_end - rope_start
 		var rope_length: float = rope_vector.length()
@@ -674,9 +674,9 @@ func _generate_until(target_x: float) -> void:
 		if not in_soft_bridge and next_x > 150.0:
 			var segment_grade: float = absf(next_y - terrain_y) / SEGMENT_LENGTH
 			var water_crossing_due: bool = segment_grade <= 0.08 and fposmod(next_x, 330.0) < SEGMENT_LENGTH
-			var hazard_chance: float = (0.075 + difficulty * 0.035) * (1.0 + rain_strength * 2.0)
+			var hazard_chance: float = (0.15 + difficulty * 0.045) * (1.0 + rain_strength * 2.0)
 			# Keep mud and water out of steep sections where their drag can trap the vehicle.
-			if segment_grade <= 0.12 and (water_crossing_due or rng.randf() < hazard_chance):
+			if segment_grade <= 0.14 and (water_crossing_due or rng.randf() < hazard_chance):
 				if segment_grade <= 0.08 and (water_crossing_due or rng.randf() < 0.52 + rain_strength * 0.25):
 					hazard_kind = "water"
 				else:
@@ -1259,7 +1259,7 @@ func _create_bridge_transition_segment(x1: float, y1: float, x2: float, y2: floa
 func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) -> void:
 	var sign_root := Node3D.new()
 	sign_root.name = "BridgeWarningSign"
-	sign_root.position = Vector3(sign_x, ground_y, -6.8)
+	sign_root.position = Vector3(sign_x, ground_y, -9.2)
 	terrain_root.add_child(sign_root)
 
 	var post_material := StandardMaterial3D.new()
@@ -1270,13 +1270,14 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	post_mesh.bottom_radius = 0.075
 	post_mesh.height = 1.35
 	post_mesh.radial_segments = 8
+	var sign_center_drop: float = maxf(0.0, absf(-9.2) - 6.0) * 0.425
 	for post_z in [-0.53, 0.53]:
 		var post := MeshInstance3D.new()
 		post.mesh = post_mesh
 		post.material_override = post_material
-		var post_world_z: float = -6.8 + post_z
+		var post_world_z: float = -9.2 + post_z
 		var post_bank_drop: float = maxf(0.0, absf(post_world_z) - 6.0) * 0.425
-		post.position = Vector3(0.0, 0.675 - post_bank_drop, post_z)
+		post.position = Vector3(0.0, 0.675 + sign_center_drop - post_bank_drop, post_z)
 		sign_root.add_child(post)
 
 	var board_material := StandardMaterial3D.new()
@@ -1287,10 +1288,8 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	var board := MeshInstance3D.new()
 	board.mesh = board_mesh
 	board.material_override = board_material
-	var sign_bank_drop: float = (maxf(0.0, absf(-6.8 - 0.53) - 6.0) * 0.425 + maxf(0.0, absf(-6.8 + 0.53) - 6.0) * 0.425) * 0.5
-	var sign_bank_angle: float = atan(0.425)
-	board.position = Vector3(0.0, 1.30 - sign_bank_drop, 0.0)
-	board.rotation.x = -sign_bank_angle
+	board.position = Vector3(0.0, 1.30, 0.0)
+	board.rotation.x = 0.0
 	sign_root.add_child(board)
 
 	var message := Label3D.new()
@@ -1303,8 +1302,8 @@ func _create_bridge_warning_sign(sign_x: float, ground_y: float, lane_z: float) 
 	message.outline_modulate = Color(1.0, 0.88, 0.38)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	message.position = Vector3(-0.066, 1.30 - sign_bank_drop, 0.0)
-	message.rotation = Vector3(-sign_bank_angle, -PI / 2.0, 0.0)
+	message.position = Vector3(-0.066, 1.30, 0.0)
+	message.rotation = Vector3(0.0, -PI / 2.0, 0.0)
 	sign_root.add_child(message)
 
 
@@ -1364,11 +1363,11 @@ func _create_soft_bridge(start_x: float, start_y: float, end_y: float, bridge_le
 
 func _create_surface_hazard(x1: float, y1: float, x2: float, y2: float, kind: String) -> void:
 	var midpoint_x: float = (x1 + x2) * 0.5
-	var midpoint_y: float = (y1 + y2) * 0.5 + 0.045
+	var midpoint_y: float = (y1 + y2) * 0.5 + 0.10
 	var slope: float = atan2(y2 - y1, x2 - x1)
 	var patch := MeshInstance3D.new()
 	patch.name = "MudPatch" if kind == "mud" else "WaterPatch"
-	patch.mesh = _build_irregular_surface_mesh(midpoint_x, midpoint_y, slope, 4.25, 2.55, 0.035, 28)
+	patch.mesh = _build_irregular_surface_mesh(midpoint_x, midpoint_y, slope, 4.25, 2.55, 0.055, 28)
 	patch.material_override = mud_material if kind == "mud" else water_material
 	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	terrain_root.add_child(patch)
@@ -1648,9 +1647,10 @@ func _create_fallen_log(x: float, terrain_ground_y: float, lane_z: float) -> voi
 	trunk_visual.material_override = tree_trunk_materials[rng.randi_range(0, tree_trunk_materials.size() - 1)]
 	log_body.add_child(trunk_visual)
 	var collision := CollisionShape3D.new()
-	var trunk_shape := CylinderShape3D.new()
-	trunk_shape.radius = log_radius
-	trunk_shape.height = log_length
+	# A slightly oversized box collider makes the log a reliable, readable ramp
+	# instead of allowing the chassis to slip through a thin cylinder contact.
+	var trunk_shape := BoxShape3D.new()
+	trunk_shape.size = Vector3(log_radius * 2.2, log_radius * 2.0, log_length * 1.08)
 	collision.shape = trunk_shape
 	log_body.add_child(collision)
 	terrain_root.add_child(log_body)
