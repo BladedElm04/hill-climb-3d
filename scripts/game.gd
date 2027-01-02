@@ -1733,11 +1733,12 @@ func _create_rock(x: float, terrain_ground_y: float, radius: float, lane_z: floa
 
 func _create_fallen_log(x: float, terrain_ground_y: float, lane_z: float) -> void:
 	# A fallen trunk occupies one lane, leaving the other two as escape routes.
-	var log_length: float = rng.randf_range(2.65, 3.35)
+	var log_length: float = rng.randf_range(1.85, 2.0)
 	var log_radius: float = rng.randf_range(0.22, 0.30)
 	var log_body := StaticBody3D.new()
 	log_body.name = "FallenTreeTrunk"
-	log_body.collision_layer = 1
+	# Keep logs out of wheel suspension raycasts; the chassis still collides with layer 4.
+	log_body.collision_layer = 4
 	log_body.collision_mask = 1
 	log_body.position = Vector3(x, terrain_ground_y + log_radius + 0.035, lane_z)
 	log_body.rotation.x = PI * 0.5
